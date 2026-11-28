@@ -226,8 +226,6 @@ fn off_the_safe_list_is_listed_without_a_rule() {
         "sudo systemctl restart ./x",
         "sudo systemctl restart a/b",
         "sudo systemctl -H host restart nginx",
-        "sudo journalctl -u nginx --file=./x",
-        "sudo journalctl -u nginx -D /home/agent/j",
         "sudo journalctl -u nginx --since=-1h",
         "sudo ls /home/agent/x",
         "sudo ls /tmp",
@@ -312,6 +310,43 @@ fn forms_that_disclose_root_only_data_get_no_rule() {
         "sudo systemctl --no-pager status 1234",
         "sudo systemctl --no-pager -n 50 status nginx 1",
         "sudo journalctl -u 1",
+        // Review of the M2 check (2026-11-28): forms the deny list missed. The journal check is an allow list now.
+        "sudo docker ps --no-trunc=true",
+        "sudo docker container ls --no-trunc",
+        "sudo docker compose config",
+        "sudo nginx -qT",
+        "sudo journalctl -u nginx + _COMM=sshd",
+        "sudo journalctl -u nginx _PID=1",
+        "sudo journalctl -u nginx --merge",
+        "sudo journalctl -u nginx -D /var/log/journal/remote",
+        "sudo journalctl -u nginx --file=/tmp/x.journal",
+        "sudo journalctl -u nginx -M other",
+        "sudo journalctl -eo json -u nginx",
+        "sudo journalctl -u nginx --outp=json",
+        "sudo journalctl -u nginx -k",
+        "sudo journalctl -u nginx --file=./x",
+        "sudo journalctl -u nginx -D /home/agent/j",
+        // Second review: status options outside the narrow ones, and more docker reads.
+        "sudo systemctl status nginx -o verbose",
+        "sudo systemctl status nginx --output=json",
+        "sudo systemctl status nginx --with-dependencies",
+        "sudo systemctl -M other status nginx",
+        "sudo docker cp web:/app/.env /tmp/x",
+        "sudo docker export web",
+        "sudo docker save app:latest",
+        "sudo docker top web",
+        "sudo docker compose convert",
+        "sudo docker --context prod images --no-trunc",
+        "sudo docker history --no-trunc app",
+        "sudo docker attach web",
+        "sudo docker stack config -c stack.yml",
+        "sudo docker-compose config",
+        "sudo docker-compose logs web",
+        "sudo podman inspect web",
+        "sudo podman ps --no-trunc",
+        "sudo podman generate kube web",
+        "sudo podman kube generate web",
+        "sudo podman generate systemd web",
     ] {
         let s = suggest(&policy, &approved(cmd, 3, NOW), NOW, 14, 3, &any);
         assert_eq!(s.len(), 1, "{cmd}");
@@ -324,22 +359,28 @@ fn forms_that_disclose_root_only_data_get_no_rule() {
         let s = suggest(&policy, &approved(cmd, 3, NOW), NOW, 14, 3, &any);
         assert!(s[0].rule.is_none(), "{cmd}");
     }
-    // Controlling a unit that stands for many, or a word systemd reads otherwise (a PID, a leading digit, a journal
-    // field match), is not on the safe list either. (`-unginx` names one unit, so its reason is the shape.)
+    // Controlling a unit that stands for many, or a word systemd reads otherwise (a PID, a leading digit), is not on
+    // the safe list either. (`-unginx` names one unit, so its reason is the shape.)
     for cmd in [
         "sudo systemctl restart system.slice",
         "sudo systemctl stop user@1000.service",
         "sudo systemctl restart 1234",
         "sudo systemctl restart 9nginx",
         "sudo journalctl -unginx",
-        "sudo journalctl -u nginx _PID=1",
-        "sudo journalctl -u nginx _SYSTEMD_UNIT=sshd.service",
-        "sudo journalctl -u nginx --priority=_UID=0",
-        "sudo journalctl -u nginx _UID=0",
         "sudo tailscale netcheck",
     ] {
         let s = suggest(&policy, &approved(cmd, 3, NOW), NOW, 14, 3, &any);
         assert_eq!((s[0].rule.is_none(), s[0].no_rule), (true, Some(NOT_SAFE)), "{cmd}");
+    }
+    // A journal field match reaches past the unit, so it discloses (the journal check is an allow list).
+    for cmd in [
+        "sudo journalctl -u nginx _PID=1",
+        "sudo journalctl -u nginx _SYSTEMD_UNIT=sshd.service",
+        "sudo journalctl -u nginx --priority=_UID=0",
+        "sudo journalctl -u nginx _UID=0",
+    ] {
+        let s = suggest(&policy, &approved(cmd, 3, NOW), NOW, 14, 3, &any);
+        assert_eq!((s[0].rule.is_none(), s[0].no_rule), (true, Some(DISCLOSES)), "{cmd}");
     }
     // One service's unit stays narrow, also with its kind; option values that are numbers are not PIDs; listings
     // without entries need no unit; full image IDs disclose nothing.

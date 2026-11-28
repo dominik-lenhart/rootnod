@@ -1169,6 +1169,9 @@ impl Approver {
         let mut input = None;
         let reason = if !plain {
             Some(CardReason::NotPlain)
+        } else if parse_sudo(&s.argv).command().is_some_and(rootnod_policy::discloses_command) {
+            // Other services' secrets are the owner's to hand out, never the judge's (review M2).
+            Some(CardReason::Protected("other services' secrets"))
         } else if request.encode().map_or(true, |c| c.len() > crate::hub::SHOW_LIMIT) {
             Some(CardReason::TooLarge)
         } else {

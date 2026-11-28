@@ -6,8 +6,10 @@
 # Wildcards (`*` one argument, `**` the rest) never match an argument starting with `-`; options are spelled out.
 # An allow rule may not overlap an ask or deny rule (the loader rejects the file).
 #
-# This shipped list is read-only diagnostics. Extend it from the journal (`rootnod` allow-list tuning, P4-03), through
-# an approved sudo.
+# This shipped list is read-only diagnostics that disclose nothing other services keep secret: unit files and
+# environment (`systemctl cat`, `show`), container configuration and output (`docker inspect`, `logs`) and the whole
+# journal stay at ask (review M2, `rootnod_policy::suggest::discloses`); the approver asks for them even under an
+# allow rule. Extend the list from the journal (`rootnod` allow-list tuning, P4-03), through an approved sudo.
 version = 1
 default = "ask"
 
@@ -20,16 +22,6 @@ command = ["systemctl", "status", "**"]
 id = "systemctl-is-active"
 verdict = "allow"
 command = ["systemctl", "is-active", "**"]
-
-[[rule]]
-id = "systemctl-show"
-verdict = "allow"
-command = ["systemctl", "show", "**"]
-
-[[rule]]
-id = "systemctl-cat"
-verdict = "allow"
-command = ["systemctl", "cat", "**"]
 
 [[rule]]
 id = "systemctl-list-units"
@@ -77,16 +69,6 @@ command = ["iptables", "-S"]
 id = "docker-ps"
 verdict = "allow"
 command = ["docker", "ps", "**"]
-
-[[rule]]
-id = "docker-logs"
-verdict = "allow"
-command = ["docker", "logs", "**"]
-
-[[rule]]
-id = "docker-inspect"
-verdict = "allow"
-command = ["docker", "inspect", "**"]
 
 # The vault key's paper copy (P7-01) is never shown through sudo: an agent could hold the terminal sudo runs in (its
 # own pty, tmux, script). Export from a root login (break-glass SSH as root, the console); the approver also refuses a

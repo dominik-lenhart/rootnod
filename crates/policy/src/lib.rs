@@ -56,6 +56,9 @@ pub use sudo_args::{Invocation, parse as parse_sudo};
 pub const POLICY_VERSION: u32 = 1;
 pub const MAX_POLICY_BYTES: u64 = 1024 * 1024;
 pub const DEFAULT_RULE_ID: &str = "default";
+/// The rule id of an ask that an allow rule would have given to a command that reads out what other services keep
+/// secret ([`discloses_command`], review M2).
+pub const DISCLOSES_RULE_ID: &str = "discloses";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -115,6 +118,40 @@ fn is_option(arg: &[u8]) -> bool {
 
 fn basename(p: &[u8]) -> &[u8] {
     p.rsplit(|&b| b == b'/').next().unwrap_or(p)
+}
+
+/// Whether a command (as sudo runs it, argv[0] by basename) reads out what other services keep secret
+/// ([`suggest::discloses`]). No allow rule covers such a command, and it never reaches the auto-approval judge.
+///
+/// Fail closed: the command is checked at every word that names one of the tools, so wrappers (`env`, `timeout`,
+/// `nice`) do not hide it, and an argument that looks like a script (`sh -c "docker inspect x | head"`) is split into
+/// words and checked the same way. A false hit only costs a card.
+pub fn discloses_command(cmd: &[Vec<u8>]) -> bool {
+    const TOOLS: &[&[u8]] = &[b"systemctl", b"docker", b"docker-compose", b"podman", b"journalctl", b"nginx", b"angie"];
+    let check = |words: &[Vec<u8>]| -> bool {
+        (0..words.len()).any(|i| {
+            TOOLS.contains(&basename(&words[i])) && {
+                let mut w = vec![String::from_utf8_lossy(basename(&words[i])).into_owned()];
+                w.extend(words[i + 1..].iter().map(|a| String::from_utf8_lossy(a).into_owned()));
+                suggest::discloses(&w)
+            }
+        })
+    };
+    if check(cmd) {
+        return true;
+    }
+    // Arguments that hold a script: split on blanks and shell punctuation. A value like `--since "3 min ago"` holds
+    // no tool name and so never matches. A net, not a boundary: shell quoting (`d''ocker`) defeats any tokenizer.
+    // What a judge-approved script may do is ADR-0016's accepted risk; the policy's allow rules never match a
+    // script, since their wildcards take whole arguments.
+    cmd.iter().skip(1).filter(|a| a.iter().any(|c| c.is_ascii_whitespace() || b";|&()`$<>'\"".contains(c))).any(|a| {
+        let words: Vec<Vec<u8>> = a
+            .split(|c| c.is_ascii_whitespace() || b";|&()`$<>'\"".contains(c))
+            .filter(|w| !w.is_empty())
+            .map(<[u8]>::to_vec)
+            .collect();
+        check(&words)
+    })
 }
 
 /// The command with argv[0] reduced to its basename, for ask/deny matching.
@@ -407,6 +444,14 @@ impl Policy {
             return Outcome { verdict: Verdict::Ask, rule_id: r.id.clone(), rule_grantable };
         }
         if let (Some(r), true) = (first(Verdict::Allow), plain_root) {
+            // An allow would hand other services' secrets to every requester without a tap (review M2).
+            if discloses_command(cmd) {
+                return Outcome {
+                    verdict: Verdict::Ask,
+                    rule_id: DISCLOSES_RULE_ID.to_string(),
+                    rule_grantable: false,
+                };
+            }
             return Outcome { verdict: Verdict::Allow, rule_id: r.id.clone(), rule_grantable: false };
         }
         default

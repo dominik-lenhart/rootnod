@@ -511,3 +511,116 @@ fn the_vault_key_export_is_never_allowed_or_asked_through_sudo() {
     // Other admin commands keep the default.
     assert_eq!(v("sudo rootnod admin vault status"), Verdict::Ask);
 }
+
+/// Review M2 (`suggest::discloses`): commands that read out what other services keep secret (unit files and
+/// environment, container configuration, environment and output, the whole journal or every field of it, the whole
+/// web server configuration) never get an allow rule from the suggester. The shipped template must not hand them out
+/// either, or every requester reads them without a tap.
+#[test]
+fn the_shipped_policy_allows_nothing_that_discloses() {
+    let p = Policy::parse(SHIPPED).unwrap();
+    for s in [
+        "systemctl cat rootnod-hub",
+        "systemctl show rootnod-hub",
+        "systemctl show -p Environment rootnod-hub",
+        "docker inspect web",
+        "docker logs web",
+        "docker logs --tail 100 web",
+        "docker ps --no-trunc",
+        "journalctl",
+        "journalctl -n 100",
+        "journalctl -u nginx -o json",
+        "journalctl -u nginx -o verbose",
+        "nginx -T",
+        "systemctl status user@1000.service",
+        "systemctl status system.slice",
+        "journalctl -u system.slice",
+        "journalctl -u user@1000.service -n 50",
+    ] {
+        let words: Vec<String> = s.split(' ').map(String::from).collect();
+        assert!(rootnod_policy::suggest::discloses(&words), "case is not a disclosing one: {s}");
+        assert_ne!(p.evaluate_sudo(&argv(&format!("sudo {s}"))).verdict, Verdict::Allow, "{s}");
+    }
+}
+
+/// An allow rule never hands out what other services keep secret, whatever the owner's policy says: such a command
+/// becomes an ask under the rule id `discloses` (review M2). Every other allow is untouched.
+#[test]
+fn an_allow_rule_never_covers_a_disclosing_command() {
+    let rules = [
+        r#"["docker", "inspect", "**"]"#,
+        r#"["/usr/bin/docker", "logs", "**"]"#,
+        r#"["systemctl", "show", "**"]"#,
+        r#"["systemctl", "status", "**"]"#,
+        r#"["journalctl", "**"]"#,
+        r#"["uptime"]"#,
+    ];
+    let mut text = String::from("version = 1\ndefault = \"deny\"\n");
+    for (i, r) in rules.iter().enumerate() {
+        text.push_str(&format!("[[rule]]\nid = \"r{i}\"\nverdict = \"allow\"\ncommand = {r}\n"));
+    }
+    let p = Policy::parse(&text).unwrap();
+    for s in [
+        "sudo docker inspect web",
+        "sudo /usr/bin/docker logs web",
+        "sudo systemctl show nginx",
+        "sudo systemctl status user@1000.service",
+        "sudo systemctl status",
+        "sudo systemctl status nginx*",
+        "sudo systemctl status /home",
+        "sudo journalctl",
+    ] {
+        let o = p.evaluate_sudo(&argv(s));
+        assert_eq!((o.verdict, o.rule_id.as_str(), o.rule_grantable), (Verdict::Ask, DISCLOSES_RULE_ID, false), "{s}");
+    }
+    for s in ["sudo systemctl status nginx", "sudo uptime"] {
+        assert_eq!(p.evaluate_sudo(&argv(s)).verdict, Verdict::Allow, "{s}");
+    }
+}
+
+/// The check reaches commands inside wrappers and shell strings too, and the narrow forms an owner relies on stay
+/// allowed (a `--since` value with spaces is one argument, not a script).
+#[test]
+fn disclosing_commands_are_found_behind_wrappers_and_narrow_forms_stay_allowed() {
+    let w = |s: &str| -> Vec<Vec<u8>> { s.split(' ').map(|a| a.as_bytes().to_vec()).collect() };
+    for s in [
+        "env docker inspect web",
+        "timeout 5 journalctl -n 50",
+        "nice -n 5 systemctl cat nginx",
+        "/usr/bin/env /usr/bin/docker logs web",
+        "env docker-compose config",
+        "timeout 9 podman logs web",
+    ] {
+        assert!(discloses_command(&w(s)), "{s}");
+    }
+    assert!(discloses_command(&[b"sh".to_vec(), b"-c".to_vec(), b"docker inspect web | head".to_vec()]));
+    assert!(discloses_command(&[b"bash".to_vec(), b"-c".to_vec(), b"cd /srv && journalctl".to_vec()]));
+    for s in [
+        "systemctl status nginx",
+        "systemctl status nginx --no-pager",
+        "systemctl --no-pager -n 50 status nginx rootnod-hub.service",
+        "systemctl status -l --lines=20 nginx",
+        "docker image ls --no-trunc",
+        "docker restart web",
+        "journalctl -u nginx",
+        "journalctl -u nginx -n 100 --no-pager",
+        "journalctl --unit=nginx --lines=50 -r",
+        "journalctl -u nginx -f",
+        "journalctl -u nginx -o short-iso -p err",
+        "journalctl --disk-usage",
+        "docker ps",
+        "docker images --no-trunc",
+        "uptime",
+    ] {
+        assert!(!discloses_command(&w(s)), "{s}");
+    }
+    let since = [
+        b"journalctl".to_vec(),
+        b"-u".to_vec(),
+        b"nginx".to_vec(),
+        b"--since".to_vec(),
+        b"3 min ago".to_vec(),
+        b"--no-pager".to_vec(),
+    ];
+    assert!(!discloses_command(&since));
+}
