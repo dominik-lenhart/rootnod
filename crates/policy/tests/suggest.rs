@@ -338,6 +338,12 @@ fn forms_that_disclose_root_only_data_get_no_rule() {
         "sudo docker compose convert",
         "sudo docker --context prod images --no-trunc",
         "sudo docker history --no-trunc app",
+        "sudo docker attach web",
+        "sudo docker stack config -c stack.yml",
+        "sudo docker-compose config",
+        "sudo docker-compose logs web",
+        "sudo podman inspect web",
+        "sudo podman ps --no-trunc",
     ] {
         let s = suggest(&policy, &approved(cmd, 3, NOW), NOW, 14, 3, &any);
         assert_eq!(s.len(), 1, "{cmd}");

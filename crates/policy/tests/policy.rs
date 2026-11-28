@@ -588,6 +588,8 @@ fn disclosing_commands_are_found_behind_wrappers_and_narrow_forms_stay_allowed()
         "timeout 5 journalctl -n 50",
         "nice -n 5 systemctl cat nginx",
         "/usr/bin/env /usr/bin/docker logs web",
+        "env docker-compose config",
+        "timeout 9 podman logs web",
     ] {
         assert!(discloses_command(&w(s)), "{s}");
     }

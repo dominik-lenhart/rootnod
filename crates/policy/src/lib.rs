@@ -127,7 +127,7 @@ fn basename(p: &[u8]) -> &[u8] {
 /// `nice`) do not hide it, and an argument that looks like a script (`sh -c "docker inspect x | head"`) is split into
 /// words and checked the same way. A false hit only costs a card.
 pub fn discloses_command(cmd: &[Vec<u8>]) -> bool {
-    const TOOLS: &[&[u8]] = &[b"systemctl", b"docker", b"journalctl", b"nginx", b"angie"];
+    const TOOLS: &[&[u8]] = &[b"systemctl", b"docker", b"docker-compose", b"podman", b"journalctl", b"nginx", b"angie"];
     let check = |words: &[Vec<u8>]| -> bool {
         (0..words.len()).any(|i| {
             TOOLS.contains(&basename(&words[i])) && {

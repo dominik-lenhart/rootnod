@@ -368,13 +368,15 @@ pub fn discloses(command: &[String]) -> bool {
         // Container configuration, environment, files, processes and output, and full command lines (`--no-trunc`
         // except for a plain image listing, whose full IDs disclose nothing). Running a command in a container
         // (`exec`) is execution, not a read, and is left to the owner's rules and the judge like a shell.
-        "docker" => {
-            const READS: &[&str] = &["inspect", "logs", "cp", "export", "save", "top"];
+        // `docker-compose` and `podman` read the same data through the same words.
+        "docker" | "docker-compose" | "podman" => {
+            const READS: &[&str] = &["inspect", "logs", "cp", "export", "save", "top", "attach"];
+            let compose = first == "docker-compose" || has("compose") || has("stack");
             let image_listing = matches!(args.first().map(String::as_str), Some("images"))
                 || (args.first().is_some_and(|a| a == "image")
                     && matches!(args.get(1).map(String::as_str), Some("ls" | "list")));
             READS.iter().any(|w| has(w))
-                || (has("compose") && (has("config") || has("convert")))
+                || (compose && (has("config") || has("convert")))
                 || (args.iter().any(|a| a.starts_with("--no-trunc")) && !image_listing)
         }
         "nginx" | "angie" => args.iter().any(|a| !a.starts_with("--") && a.starts_with('-') && a.contains('T')),
