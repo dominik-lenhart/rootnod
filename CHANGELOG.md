@@ -6,6 +6,8 @@ minor release may change configuration or behaviour: read the notes before upgra
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-28
+
 The first public release. rootnod has run on its author's host since November 2026; it has had no external security
 review.
 
@@ -42,4 +44,5 @@ review.
   inspect` and `docker logs`. **Operators:** if your `/etc/rootnod/policy.toml` allows any of these, they now ask;
   nothing else changes.
 
-[Unreleased]: https://github.com/dominik-lenhart/rootnod/commits/main
+[Unreleased]: https://github.com/dominik-lenhart/rootnod/compare/v0.1.0...main
+[0.1.0]: https://github.com/dominik-lenhart/rootnod/releases/tag/v0.1.0

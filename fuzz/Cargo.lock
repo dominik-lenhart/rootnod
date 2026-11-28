@@ -297,7 +297,7 @@ dependencies = [
 
 [[package]]
 name = "pam-rootnod"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "libc",
 ]
@@ -350,16 +350,18 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
 name = "rootnod-approver"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "base64",
  "getrandom",
  "nix",
  "rootnod-core",
+ "rootnod-explain-read",
  "rootnod-judge",
  "rootnod-passkey",
  "rootnod-policy",
+ "rootnod-redact",
  "rootnod-vault",
  "serde",
  "serde_json",
@@ -370,8 +372,18 @@ dependencies = [
 
 [[package]]
 name = "rootnod-core"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
+ "sha2",
+]
+
+[[package]]
+name = "rootnod-explain-read"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rootnod-redact",
+ "serde_json",
  "sha2",
 ]
 
@@ -389,8 +401,10 @@ dependencies = [
 
 [[package]]
 name = "rootnod-judge"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
+ "rootnod-core",
+ "rootnod-policy",
  "rootnod-redact",
  "serde",
  "serde_json",
@@ -398,7 +412,7 @@ dependencies = [
 
 [[package]]
 name = "rootnod-passkey"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "base64",
@@ -409,7 +423,7 @@ dependencies = [
 
 [[package]]
 name = "rootnod-policy"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "libc",
  "serde",
@@ -419,11 +433,11 @@ dependencies = [
 
 [[package]]
 name = "rootnod-redact"
-version = "0.0.1"
+version = "0.1.0"
 
 [[package]]
 name = "rootnod-vault"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "chacha20poly1305",
  "getrandom",
