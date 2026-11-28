@@ -141,7 +141,9 @@ pub fn discloses_command(cmd: &[Vec<u8>]) -> bool {
         return true;
     }
     // Arguments that hold a script: split on blanks and shell punctuation. A value like `--since "3 min ago"` holds
-    // no tool name and so never matches.
+    // no tool name and so never matches. A net, not a boundary: shell quoting (`d''ocker`) defeats any tokenizer.
+    // What a judge-approved script may do is ADR-0016's accepted risk; the policy's allow rules never match a
+    // script, since their wildcards take whole arguments.
     cmd.iter().skip(1).filter(|a| a.iter().any(|c| c.is_ascii_whitespace() || b";|&()`$<>'\"".contains(c))).any(|a| {
         let words: Vec<Vec<u8>> = a
             .split(|c| c.is_ascii_whitespace() || b";|&()`$<>'\"".contains(c))

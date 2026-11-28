@@ -326,6 +326,18 @@ fn forms_that_disclose_root_only_data_get_no_rule() {
         "sudo journalctl -u nginx -k",
         "sudo journalctl -u nginx --file=./x",
         "sudo journalctl -u nginx -D /home/agent/j",
+        // Second review: status options outside the narrow ones, and more docker reads.
+        "sudo systemctl status nginx -o verbose",
+        "sudo systemctl status nginx --output=json",
+        "sudo systemctl status nginx --with-dependencies",
+        "sudo systemctl -M other status nginx",
+        "sudo docker cp web:/app/.env /tmp/x",
+        "sudo docker export web",
+        "sudo docker save app:latest",
+        "sudo docker top web",
+        "sudo docker compose convert",
+        "sudo docker --context prod images --no-trunc",
+        "sudo docker history --no-trunc app",
     ] {
         let s = suggest(&policy, &approved(cmd, 3, NOW), NOW, 14, 3, &any);
         assert_eq!(s.len(), 1, "{cmd}");

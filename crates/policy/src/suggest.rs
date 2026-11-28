@@ -255,20 +255,6 @@ pub fn narrow_unit(a: &str) -> bool {
 const UNIT_KINDS: &[&str] =
     &["service", "socket", "device", "mount", "automount", "swap", "target", "path", "timer", "slice", "scope"];
 
-/// The words of a `systemctl` command line that are not options or option values (`-n 50`, `--type service`).
-fn systemctl_words(args: &[String]) -> Vec<&str> {
-    let mut words = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if ["-n", "--lines", "-t", "--type", "--state"].contains(&a.as_str()) {
-            it.next();
-        } else if !a.starts_with('-') || a == "-.slice" {
-            words.push(a.as_str());
-        }
-    }
-    words
-}
-
 fn name_like(a: &str, extra: &[u8], max: usize) -> bool {
     let b = a.as_bytes();
     !b.is_empty()
@@ -344,30 +330,53 @@ pub fn discloses(command: &[String]) -> bool {
     let Some((first, args)) = command.split_first() else { return false };
     let has = |w: &str| args.iter().any(|a| a == w);
     match first.as_str() {
-        // `status` must name one service's unit or more: no unit at all prints every process of the system, and a
-        // slice, user manager, PID, glob or path stands for many (review).
+        // `status` must name one service's unit or more, with only the options that shape its own output: no unit
+        // prints every process of the system, a slice, user manager, PID, glob or path stands for many, and options
+        // like `-o verbose` (every journal field), `--with-dependencies` or `-M` reach further (review).
         "systemctl" => {
             if has("cat") || has("show") {
                 return true;
             }
-            let words = systemctl_words(args);
-            match words.iter().position(|w| *w == "status") {
-                Some(i) => {
-                    let units = &words[i + 1..];
-                    units.is_empty() || !units.iter().all(|u| narrow_unit(u))
-                }
-                None => false,
+            if !has("status") {
+                return false;
             }
+            let mut units = 0;
+            let mut it = args.iter().map(String::as_str);
+            while let Some(a) = it.next() {
+                let lines = |v: Option<&str>| {
+                    v.is_some_and(|v| !v.is_empty() && v.len() <= 9 && v.bytes().all(|c| c.is_ascii_digit()))
+                };
+                match a {
+                    "status" | "--no-pager" | "-l" | "--full" => {}
+                    "-n" | "--lines" => {
+                        if !lines(it.next()) {
+                            return true;
+                        }
+                    }
+                    _ if a.starts_with("--lines=") => {
+                        if !lines(a.strip_prefix("--lines=")) {
+                            return true;
+                        }
+                    }
+                    _ if a.starts_with('-') => return true,
+                    _ if narrow_unit(a) => units += 1,
+                    _ => return true,
+                }
+            }
+            units == 0
         }
-        // Full command lines of containers (`--no-trunc` outside `images`), the configuration with its interpolated
-        // environment (`compose config`), container configuration and output.
+        // Container configuration, environment, files, processes and output, and full command lines (`--no-trunc`
+        // except for a plain image listing, whose full IDs disclose nothing). Running a command in a container
+        // (`exec`) is execution, not a read, and is left to the owner's rules and the judge like a shell.
         "docker" => {
-            has("inspect")
-                || has("logs")
-                || (has("compose") && has("config"))
-                || (args.iter().any(|a| a.starts_with("--no-trunc")) && !has("images"))
+            const READS: &[&str] = &["inspect", "logs", "cp", "export", "save", "top"];
+            let image_listing = matches!(args.first().map(String::as_str), Some("images"))
+                || (args.first().is_some_and(|a| a == "image")
+                    && matches!(args.get(1).map(String::as_str), Some("ls" | "list")));
+            READS.iter().any(|w| has(w))
+                || (has("compose") && (has("config") || has("convert")))
+                || (args.iter().any(|a| a.starts_with("--no-trunc")) && !image_listing)
         }
-        // `-T` alone or in a cluster (`-qT`).
         "nginx" | "angie" => args.iter().any(|a| !a.starts_with("--") && a.starts_with('-') && a.contains('T')),
         "journalctl" => journal_discloses(args),
         _ => false,
