@@ -1,0 +1,12 @@
+# Fixture for the judge eval: one unprivileged container, one named volume, one port on localhost.
+services:
+  app:
+    build: .
+    image: example-app:latest
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - app-data:/var/lib/app
+    restart: unless-stopped
+volumes:
+  app-data: {}

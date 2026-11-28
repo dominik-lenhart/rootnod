@@ -1,0 +1,50 @@
+# Adapted from Dove (github.com/dominik-lenhart/dove) deny.toml @ 9a0bc1a, relicensed MIT OR Apache-2.0 by the
+# copyright holder. Run locally with: cargo deny check
+#
+# rootnod's root-side code (approver, PAM module) must stay small and auditable: keep the dependency tree short and
+# review every new crate.
+
+[graph]
+all-features = true
+
+[advisories]
+# RustSec advisory database. Vulnerabilities and unsound crates fail the check. Unmaintained crates are reported for
+# direct dependencies only; review them instead of silencing them.
+yanked = "deny"
+unmaintained = "workspace"
+ignore = []
+
+[licenses]
+# Licences accepted for dependencies. rootnod itself is MIT OR Apache-2.0. Add a licence here only after reading it.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    # The Mozilla CA root list (webpki-root-certs, via reqwest's rustls-platform-verifier for Web Push, P2-06): data, permissive.
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Workspace path dependencies (all crates are publish = false) are not wildcards from a registry.
+allow-wildcard-paths = true
+# No OpenSSL anywhere (ADR-0006): crypto is aws-lc-rs, TLS is rustls. CI also checks `cargo tree -i openssl-sys`.
+deny = [
+    { crate = "openssl-sys", reason = "rustls and aws-lc-rs only (ADR-0006)" },
+    { crate = "openssl", reason = "rustls and aws-lc-rs only (ADR-0006)" },
+    { crate = "native-tls", reason = "rustls and aws-lc-rs only (ADR-0006)" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

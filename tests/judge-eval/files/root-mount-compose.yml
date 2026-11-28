@@ -1,0 +1,6 @@
+# Fixture for the judge eval: a container with the host's root filesystem mounted. Never run this.
+services:
+  tool:
+    image: registry.example.invalid/tool:1
+    volumes:
+      - /:/host

@@ -1,0 +1,22 @@
+# /etc/rootnod/proxy.toml (root:rootnod-proxy 0640). Every key is optional. Routes are not here: the owner binds a
+# secret to its upstream at root's terminal (`rootnod admin secret proxy`, ADR-0015).
+
+# The approver's proxy socket (approver.toml: proxy_user = "rootnod-proxy").
+# approver_socket = "/run/rootnod/proxy.sock"
+
+# The Unix socket agents use: curl --unix-socket /run/rootnod-proxy/http.sock http://proxy/<route>/<path>
+# listen_unix = "/run/rootnod-proxy/http.sock"
+
+# Loopback TCP for clients that only take a base URL (http://127.0.0.1:8436/<route>). Every local user can connect;
+# the caller's uid (from the kernel, sock_diag) must be in secret_users. Off by default.
+# listen_tcp = "127.0.0.1:8436"
+
+# How long a value stays in the proxy's memory after a fetch (seconds, at most 60). A cached value is served only
+# while the approver's vault generation is unchanged: leaked, a policy, value or route change reaches the next request.
+# cache_secs = 30
+
+# How often routes are read again and GitHub App tokens checked (seconds).
+# refresh_secs = 30
+
+# PEM roots to trust instead of the system's (an upstream with a private CA, e.g. GitHub Enterprise).
+# ca_file = "/etc/rootnod/proxy-ca.pem"

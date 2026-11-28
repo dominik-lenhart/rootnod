@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to rootnod. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
+versions follow [Semantic Versioning](https://semver.org/) (see docs/releasing.md). While the major version is 0, a
+minor release may change configuration or behaviour: read the notes before upgrading.
+
+## [Unreleased]
+
+The first public release. rootnod has run on its author's host since November 2026; it has had no external security
+review.
+
+### Added
+
+- Consent mode (ADR-0011): `pam_rootnod` puts every sudo call that the policy does not allow behind a passkey approval
+  on the owner's phone. Tested with sudo-rs on Ubuntu 26.04.
+- The root-side approver verifies every passkey assertion itself against pinned credentials (ADR-0003); the hub and
+  the PWA only relay. Enrolment at root's terminal with a fingerprint check.
+- Secret vault (ADR-0012): `rootnod run --secret ENV=name -- cmd`, `rootnod secret get`, per-secret policies,
+  session grants, group grants, project binding, git credential and header helpers, `--secret-file`/`--secret-dir`,
+  `.rootnod.toml` profiles, `--wait`, import and quarantine of plain-text token files, a paper copy of the vault key.
+- Web Push and the PWA through Tailscale Serve, unlock for single requests (ADR-0014, off by default).
+- Request explanations by a sandboxed model (ADR-0013) and opt-in automatic approval of low and medium risk sudo
+  requests (ADR-0016, off by default; never for secrets).
+- `rootnod-proxy` (ADR-0015): agents use an `allow` secret without holding it; GitHub App installation tokens.
+- `rootnod doctor`, `rootnod doctor --scan`, `rootnod hook pre-commit`, `rootnod admin sudo suggest`.
+- `rootnod --version`.
+- Release packaging: one `.deb` per architecture (amd64, arm64) with a minisign-signed checksum list, an SBOM and
+  build provenance (docs/releasing.md). The package changes nothing about sudo and refuses removal while sudo is
+  gated.
+- RECOVERY.md: lost phone, renamed host, approver or hub down, lost vault key.
+
+[Unreleased]: https://github.com/dominik-lenhart/rootnod/commits/main

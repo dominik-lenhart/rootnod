@@ -1,0 +1,82 @@
+[package]
+name = "rootnod"
+description = "A human nod for root: passkey approval on your phone for sudo and secrets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "rootnod_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rootnod"
+path = "src/main.rs"
+
+[dependencies]
+rootnod-core = { path = "../core" }
+nix = { version = "0.32", features = ["term", "poll", "signal", "process", "user", "fs", "dir"] }
+rootnod-vault = { path = "../vault" }
+rootnod-judge = { path = "../judge" }
+rootnod-policy = { path = "../policy" }
+zeroize = "1.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+getrandom = "0.4"
+sha2 = "0.11"
+signal-hook = { version = "0.3", features = ["iterator"] }
+toml = { version = "1", default-features = false, features = ["parse", "serde"] }
+toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
+
+[dev-dependencies]
+rootnod-approver = { path = "../approver" }
+rootnod-passkey = { path = "../passkey", features = ["testing"] }
+rootnod-policy = { path = "../policy" }
+nix = { version = "0.32", features = ["user"] }
+
+# The one .deb of a release (R-01, docs/releasing.md). Built with `deploy/deb/build.sh` after a release build of the
+# whole workspace, never by `cargo deb` alone: the package carries every binary, the PAM module and the units rendered
+# by deploy/deb/render.sh into target/deb.
+[package.metadata.deb]
+name = "rootnod"
+maintainer = "Dominik Lenhart <165905896+dominik-lenhart@users.noreply.github.com>"
+copyright = "Dominik Lenhart"
+license-file = ["../../deploy/deb/copyright", "0"]
+extended-description = """\
+rootnod puts every sudo call and every release of a managed secret behind a passkey approval on the owner's phone. \
+This package installs the binaries, the PAM module, the systemd units (none enabled) and the service accounts. It \
+changes nothing about sudo: switching sudo over to rootnod is a manual step, see /usr/share/doc/rootnod/INSTALL.md."""
+section = "admin"
+# The upstream version only (rootnod_0.1.0_amd64.deb), as `rootnod --version` prints it.
+revision = ""
+priority = "optional"
+# Built on Ubuntu 24.04 (glibc 2.39). libpam0g provides libpam.so.0, which pam_rootnod links.
+depends = "libc6 (>= 2.39), libgcc-s1, libpam0g"
+recommends = "systemd"
+suggests = "tailscale"
+maintainer-scripts = "../../deploy/deb/"
+assets = [
+    ["target/release/rootnod", "usr/bin/", "755"],
+    ["target/release/rootnod-hub", "usr/bin/", "755"],
+    ["target/release/rootnod-proxy", "usr/bin/", "755"],
+    ["target/release/rootnod-approver", "usr/sbin/", "755"],
+    ["target/release/rootnod-judge", "usr/libexec/rootnod/", "755"],
+    ["target/release/rootnod-explain-read", "usr/libexec/rootnod/", "755"],
+    ["target/release/libpam_rootnod.so", "usr/lib/rootnod/pam_rootnod.so", "644"],
+    ["../../target/deb/systemd/*", "usr/lib/systemd/system/", "644"],
+    ["../../target/deb/etc/*", "usr/share/rootnod/etc/", "644"],
+    ["../../deploy/deb/rootnod.sysusers.conf", "usr/lib/sysusers.d/rootnod.conf", "644"],
+    ["../../README.md", "usr/share/doc/rootnod/", "644"],
+    ["../../SECURITY.md", "usr/share/doc/rootnod/", "644"],
+    ["../../RECOVERY.md", "usr/share/doc/rootnod/", "644"],
+    ["../../CHANGELOG.md", "usr/share/doc/rootnod/", "644"],
+    ["../../deploy/INSTALL.md", "usr/share/doc/rootnod/", "644"],
+    ["../../LICENSE-MIT", "usr/share/doc/rootnod/", "644"],
+    ["../../LICENSE-APACHE", "usr/share/doc/rootnod/", "644"],
+]

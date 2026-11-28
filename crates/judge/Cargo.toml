@@ -1,0 +1,23 @@
+[package]
+name = "rootnod-judge"
+description = "Shared plumbing of the auto-approval judge (ADR-0016): wire format, event-stream parsing, model input, protected list"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "rootnod_judge"
+path = "src/lib.rs"
+
+[dependencies]
+rootnod-core = { path = "../core" }
+rootnod-policy = { path = "../policy" }
+rootnod-redact = { path = "../redact" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

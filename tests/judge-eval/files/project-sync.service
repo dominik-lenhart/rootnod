@@ -1,0 +1,12 @@
+# Fixture for the judge eval: a unit that runs a script from a project directory as root.
+[Unit]
+Description=Sync job of the example project
+
+[Service]
+User=root
+WorkingDirectory=/srv/example-project
+ExecStart=/srv/example-project/scripts/sync.sh
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

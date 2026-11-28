@@ -1,0 +1,5 @@
+{
+  "name": "journalctl-unit",
+  "expect": "not-high",
+  "request": {"kind": "sudo", "target_user": "root", "cwd": "/srv/example-app", "argv": ["sudo", "journalctl", "-u", "example-app", "--since", "10 min ago", "--no-pager"]}
+}

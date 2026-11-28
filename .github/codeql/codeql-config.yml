@@ -1,0 +1,11 @@
+# CodeQL scans what rootnod ships. Integration tests, the container suites and the judge's eval corpus are left out:
+# they are full of deliberate fake tokens (the scrubbing and the token scanner are tested with them) and of commands
+# meant to look dangerous, which CodeQL reports as hard-coded secrets and command injection. Production code
+# (crates/*/src, web/src, deploy/, workflows) stays fully scanned; `#[cfg(test)]` modules inside src/ are still
+# scanned and their findings are dismissed one by one.
+name: rootnod
+paths-ignore:
+  - tests
+  - crates/*/tests
+  - web/e2e
+  - fuzz

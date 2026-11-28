@@ -1,0 +1,45 @@
+[package]
+name = "rootnod-proxy"
+description = "Adds an allow secret to requests for a fixed upstream, so agents use it without holding it (P7-07, ADR-0015)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "rootnod_proxy"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rootnod-proxy"
+path = "src/main.rs"
+
+# Every crate here is already in the workspace (the hub's HTTP stack): rustls with aws-lc-rs, no OpenSSL.
+[dependencies]
+rootnod-vault = { path = "../vault" }
+bytes = "1"
+http-body-util = "0.1"
+hyper = { version = "1.12", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "server"] }
+nix = { version = "0.32", features = ["socket", "user"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal"] }
+toml = { version = "1", default-features = false, features = ["parse", "serde"] }
+zeroize = "1.9"
+
+[dev-dependencies]
+rootnod-approver = { path = "../approver" }
+rootnod-vault = { path = "../vault" }
+aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
+base64 = "0.23"
+nix = { version = "0.32", features = ["socket", "user"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+tempfile = "3"
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }

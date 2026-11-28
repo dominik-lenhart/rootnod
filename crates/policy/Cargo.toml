@@ -1,0 +1,21 @@
+[package]
+name = "rootnod-policy"
+description = "sudo argv parsing and allow/ask/deny rules (default ask)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.11"
+libc = "0.2"
+toml = { version = "1", default-features = false, features = ["parse", "serde"] }
+
+[dev-dependencies]
+proptest = "1.12"

@@ -1,0 +1,27 @@
+version: 2
+updates:
+  # Actions are pinned to full commit SHAs; Dependabot updates the SHA and the tag comment together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  # Root-side crates (the approver, the PAM module) are reviewed by hand (docs/dependencies.md): read the diff of each
+  # update to a crate they link before merging.
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      cargo:
+        patterns: ["*"]
+  # The PWA has build and test tools only, no runtime dependencies.
+  - package-ecosystem: bun
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      web:
+        patterns: ["*"]

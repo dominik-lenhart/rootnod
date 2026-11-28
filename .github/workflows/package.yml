@@ -1,0 +1,74 @@
+name: Package
+
+# Builds the .deb as a release would and checks it on a fresh Ubuntu 26.04 (tests/package/run-check-deb.sh), so a
+# broken package shows up in the pull request that breaks it and not on release day. Only for changes that can affect
+# the package; the weekly run catches drift (a new ubuntu:26.04, a new runner image).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/*/Cargo.toml"
+      - "crates/*/build.rs"
+      - "crates/pam/**"
+      - "deploy/**"
+      - "tests/package/**"
+      - "tests/container/p1-08.sh"
+      - "web/package.json"
+      - "web/bun.lock"
+      - "web/vite.config.ts"
+      - ".github/workflows/package.yml"
+      - ".github/workflows/release.yml"
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/*/Cargo.toml"
+      - "crates/*/build.rs"
+      - "crates/pam/**"
+      - "deploy/**"
+      - "tests/package/**"
+      - "tests/container/p1-08.sh"
+      - "web/package.json"
+      - "web/bun.lock"
+      - "web/vite.config.ts"
+      - ".github/workflows/package.yml"
+      - ".github/workflows/release.yml"
+  schedule:
+    - cron: "23 5 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  BUN_VERSION: "1.4.4"
+  CARGO_DEB_VERSION: "3.8.0"
+
+jobs:
+  deb:
+    name: .deb on Ubuntu 26.04 (amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: "1.100.0"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install bun and cargo-deb
+        run: |
+          set -eu
+          npm install -g "bun@$BUN_VERSION"
+          cargo install cargo-deb --locked --version "$CARGO_DEB_VERSION"
+      - run: deploy/deb/build.sh
+      - run: tests/package/run-check-deb.sh target/debian/rootnod_*_amd64.deb

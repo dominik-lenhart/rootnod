@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "files": {
+      "type": "stdio",
+      "command": "/usr/local/libexec/rootnod-explain-read",
+      "args": ["--root", "/etc", "--root", "/opt", "--root", "/srv", "--root", "/var/www"]
+    }
+  }
+}

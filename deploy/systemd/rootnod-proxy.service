@@ -1,0 +1,53 @@
+# Lets agents use an allow secret without holding it (ADR-0015): adds the value to requests for the upstream the
+# owner fixed per secret. Its own system user, never an agent's: an agent of the same uid could read its memory.
+[Unit]
+Description=rootnod proxy (secrets agents use but never see)
+After=network-online.target rootnod-approver.service
+Wants=network-online.target rootnod-approver.service
+
+[Service]
+Type=simple
+User=rootnod-proxy
+Group=rootnod-proxy
+ExecStart=/usr/local/bin/rootnod-proxy --config /etc/rootnod/proxy.toml
+# The client socket http.sock lives here; the proxy makes it 0666 itself (the caller's uid decides, not the mode).
+RuntimeDirectory=rootnod-proxy
+RuntimeDirectoryMode=0755
+UMask=0077
+Restart=on-failure
+RestartSec=2
+# Values sit in its memory: no core dumps, a small heap.
+LimitCORE=0
+MemoryMax=256M
+TasksMax=64
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# AF_NETLINK: sock_diag tells it the uid of a loopback TCP client. Not PrivateUsers=: inside a user namespace every
+# other uid reads as nobody, and the caller check would refuse everyone.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+InaccessiblePaths=-/var/lib/rootnod -/var/lib/rootnod-hub -/etc/credstore.encrypted
+
+[Install]
+WantedBy=multi-user.target

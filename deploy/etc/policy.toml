@@ -1,0 +1,102 @@
+# rootnod sudo policy (/etc/rootnod/policy.toml, root:root 0600). See crates/policy/src/lib.rs for the rules.
+#
+# Deny beats ask beats allow. `allow` only ever applies to a plain `sudo [-u root] <command>`; any other sudo option,
+# an environment assignment or sudoedit goes to the default. The default is ask: anything not listed needs a nod.
+#
+# Wildcards (`*` one argument, `**` the rest) never match an argument starting with `-`; options are spelled out.
+# An allow rule may not overlap an ask or deny rule (the loader rejects the file).
+#
+# This shipped list is read-only diagnostics. Extend it from the journal (`rootnod` allow-list tuning, P4-03), through
+# an approved sudo.
+version = 1
+default = "ask"
+
+[[rule]]
+id = "systemctl-status"
+verdict = "allow"
+command = ["systemctl", "status", "**"]
+
+[[rule]]
+id = "systemctl-is-active"
+verdict = "allow"
+command = ["systemctl", "is-active", "**"]
+
+[[rule]]
+id = "systemctl-show"
+verdict = "allow"
+command = ["systemctl", "show", "**"]
+
+[[rule]]
+id = "systemctl-cat"
+verdict = "allow"
+command = ["systemctl", "cat", "**"]
+
+[[rule]]
+id = "systemctl-list-units"
+verdict = "allow"
+command = ["systemctl", "list-units", "**"]
+
+[[rule]]
+id = "systemctl-list-timers"
+verdict = "allow"
+command = ["systemctl", "list-timers", "**"]
+
+# journalctl: unit logs only. Other flags (--vacuum-*, --rotate, --flush) change state and stay at ask.
+[[rule]]
+id = "journalctl-unit"
+verdict = "allow"
+command = ["journalctl", "-u", "*"]
+
+[[rule]]
+id = "journalctl-unit-lines"
+verdict = "allow"
+command = ["journalctl", "-u", "*", "-n", "*"]
+
+[[rule]]
+id = "journalctl-unit-lines-nopager"
+verdict = "allow"
+command = ["journalctl", "-u", "*", "-n", "*", "--no-pager"]
+
+[[rule]]
+id = "systemctl-status-nopager"
+verdict = "allow"
+command = ["systemctl", "status", "*", "--no-pager"]
+
+[[rule]]
+id = "ss-listening"
+verdict = "allow"
+command = ["ss", "-tlnp"]
+
+[[rule]]
+id = "iptables-list"
+verdict = "allow"
+command = ["iptables", "-S"]
+
+# Docker without sudo needs the docker group (root-equivalent; not given to agent users on v1). These allow read-only calls through sudo.
+[[rule]]
+id = "docker-ps"
+verdict = "allow"
+command = ["docker", "ps", "**"]
+
+[[rule]]
+id = "docker-logs"
+verdict = "allow"
+command = ["docker", "logs", "**"]
+
+[[rule]]
+id = "docker-inspect"
+verdict = "allow"
+command = ["docker", "inspect", "**"]
+
+# The vault key's paper copy (P7-01) is never shown through sudo: an agent could hold the terminal sudo runs in (its
+# own pty, tmux, script). Export from a root login (break-glass SSH as root, the console); the approver also refuses a
+# terminal whose pty master a non-root process holds. Denied, never asked, so it never reaches the phone either.
+[[rule]]
+id = "vault-recovery-never-via-sudo"
+verdict = "deny"
+command = ["rootnod", "admin", "vault", "recovery", "**"]
+
+[[rule]]
+id = "vault-recovery-never-via-sudo-socket"
+verdict = "deny"
+command = ["rootnod", "admin", "--socket", "*", "vault", "recovery", "**"]

@@ -1,0 +1,47 @@
+[package]
+name = "rootnod-approver"
+description = "Root-only approval daemon: peer identity, policy, journal, assertion verification"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "rootnod_approver"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rootnod-approver"
+path = "src/main.rs"
+
+# Synchronous on purpose (ADR-0004): no async runtime in the root process.
+[dependencies]
+rootnod-core = { path = "../core" }
+rootnod-policy = { path = "../policy" }
+rootnod-passkey = { path = "../passkey" }
+rootnod-vault = { path = "../vault" }
+# The judge's answer line, the model input and the protected list (ADR-0016).
+rootnod-judge = { path = "../judge" }
+rootnod-redact = { path = "../redact" }
+# The read tool's own limit (`MAX_FILE`): a file over it was never shown in full (ADR-0016 §3); tests also use its
+# real reader to see the header it writes.
+rootnod-explain-read = { path = "../explain-read" }
+# RS256 for GitHub App JWTs (P7-08); already the passkey crate's crypto, no new dependency.
+aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
+base64 = "0.23"
+getrandom = "0.4"
+# `fs`: openat and fstat for the re-hash (ADR-0016); `signal`: blocking SIGHUP at start.
+nix = { version = "0.32", features = ["feature", "fs", "signal", "socket", "user"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+toml = { version = "1", default-features = false, features = ["parse", "serde"] }
+zeroize = "1.9"
+
+[dev-dependencies]
+rootnod-passkey = { path = "../passkey", features = ["testing"] }

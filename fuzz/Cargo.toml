@@ -1,0 +1,65 @@
+# Coverage-guided fuzzing of every parser that sees untrusted input (P1-06 and friends). Needs nightly and cargo-fuzz:
+#   cargo +nightly fuzz run pam_reply -- -max_total_time=300
+# The passkey parsers have their own fuzz crate in crates/passkey/fuzz. Not a workspace member, so stable builds and
+# CI never compile it.
+[package]
+name = "rootnod-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+pam-rootnod = { path = "../crates/pam" }
+rootnod-core = { path = "../crates/core" }
+rootnod-policy = { path = "../crates/policy" }
+rootnod-approver = { path = "../crates/approver" }
+rootnod-redact = { path = "../crates/redact" }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "pam_reply"
+path = "fuzz_targets/pam_reply.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_decode"
+path = "fuzz_targets/core_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "policy_parse"
+path = "fuzz_targets/policy_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sudo_eval"
+path = "fuzz_targets/sudo_eval.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pam_request"
+path = "fuzz_targets/pam_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "redact"
+path = "fuzz_targets/redact.rs"
+test = false
+doc = false
+bench = false

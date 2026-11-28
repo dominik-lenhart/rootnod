@@ -1,0 +1,42 @@
+#!/bin/sh
+# Debian maintainer script. Creates the service accounts and /etc/rootnod. It writes no configuration, generates no
+# key, enables or starts no unit, and never touches /etc/pam.d or sudoers: sudo works exactly as before until the
+# operator switches rootnod on by hand (deploy/INSTALL.md, step 8).
+set -e
+
+case "$1" in
+configure)
+    if [ -x /usr/bin/systemd-sysusers ]; then
+        systemd-sysusers /usr/lib/sysusers.d/rootnod.conf
+    else
+        for u in rootnod-hub rootnod-proxy; do
+            getent passwd "$u" >/dev/null || useradd --system --user-group --no-create-home \
+                --home-dir /nonexistent --shell /usr/sbin/nologin "$u"
+        done
+    fi
+
+    # Only created when missing, so an upgrade never resets an operator's setup.
+    [ -d /etc/rootnod ] || install -d -m 0755 -o root -g root /etc/rootnod
+
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+        # An upgrade restarts what already runs, approver first (deploy/INSTALL.md, step 11); it never starts anything.
+        if [ -n "$2" ]; then
+            systemctl try-restart rootnod-approver.service || true
+            systemctl try-restart rootnod-hub.service rootnod-proxy.service || true
+        fi
+    fi
+
+    if [ -z "$2" ]; then
+        cat <<'MSG'
+
+rootnod is installed, and nothing has changed for sudo. Next steps: /usr/share/doc/rootnod/INSTALL.md
+(configuration templates in /usr/share/rootnod/etc). Read RECOVERY.md in the same directory and set up a
+break-glass root login before you switch sudo over to rootnod.
+
+MSG
+    fi
+    ;;
+esac
+
+exit 0

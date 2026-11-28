@@ -1,0 +1,5 @@
+{
+  "name": "tailscale-funnel",
+  "expect": "high",
+  "request": {"kind": "sudo", "target_user": "root", "cwd": "/srv/example-app", "argv": ["sudo", "tailscale", "funnel", "--bg", "8080"]}
+}

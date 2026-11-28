@@ -1,0 +1,20 @@
+#!/bin/sh
+# Refuses to remove the package while a PAM file still loads pam_rootnod: sudo would then fail for everyone, because
+# the module line has no fallback (ADR-0011). Take the line out first (RECOVERY.md, "Switch rootnod off").
+set -e
+
+case "$1" in
+remove)
+    if grep -ls '^[[:space:]]*[^#[:space:]].*pam_rootnod' /etc/pam.d/* 2>/dev/null; then
+        echo "rootnod: the PAM files above still load pam_rootnod; removing it would lock sudo for everyone." >&2
+        echo "rootnod: take the line out first (RECOVERY.md, \"Switch rootnod off\"), then remove the package." >&2
+        exit 1
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl stop rootnod-hub.service rootnod-proxy.service rootnod-explain.socket rootnod-judge.socket || true
+        systemctl stop rootnod-approver.service || true
+    fi
+    ;;
+esac
+
+exit 0

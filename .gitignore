@@ -1,0 +1,12 @@
+local/
+target/
+node_modules/
+web/dist/
+*.db
+AGENTS.local.md
+# Fuzz corpora and crash artifacts are local.
+**/fuzz/corpus/
+**/fuzz/artifacts/
+web/test-results/
+web/playwright-report/
+*.cdx.json

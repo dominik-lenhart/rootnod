@@ -1,0 +1,49 @@
+# /etc/rootnod/approver.toml (root:root 0600). `rootnod admin tailscale setup` sets origin and rp_id.
+# host_id defaults to /etc/hostname.
+
+# The hub's system user: without it only the root terminal can approve.
+hub_user = "rootnod-hub"
+
+# The accounts agents run as: the only ones that may ask for a secret (P3-02). Without it the vault serves root only.
+secret_users = ["<agent user>"]
+
+# The proxy's system user (ADR-0015): without it there is no /run/rootnod/proxy.sock and no proxy route is served.
+# Never one of secret_users.
+# proxy_user = "rootnod-proxy"
+
+# The port `rootnod admin enroll` serves the enrolment page on (tailscale serve), default 8443.
+# enroll_port = 8443
+
+# "This exact command for a while" grants (ADR-0011); off by default.
+# command_grants = false
+
+# How long a request waits for a decision before it is denied (default 120, at most 600). If you raise it, give
+# pam_rootnod a matching `timeout=` (a few seconds more) in /etc/pam.d/sudo and sudo-i, or it stops waiting first.
+# ttl_secs = 300
+
+# The longest `rootnod run --wait <dur>` a secret request may ask for (P7-06): the request stays on the phone that long.
+# Default 300, at most 7200; a longer wait is refused, never shortened.
+# max_wait_secs = 1800
+
+# Unlock (ADR-0014): one passkey sign-in lets the phone approve single requests with a tap for this many seconds
+# (at most 3600). Grants and vault changes still need the passkey. Off (0) by default; see THREAT_MODEL H-9.
+# unlock_secs = 1800
+
+# Auto-approval (ADR-0016), for sudo requests only: the highest risk the judge may let run without the owner. "off"
+# (default), "observe" (judge and log every request, never allow), "low" or "medium". Its log (auto.log) and the pause
+# file (auto-paused) live in the journal's directory.
+# auto_approve = "off"
+# The judge's socket (rootnod-judge.socket), and how long a request waits for its answer (default 20, 1 to 60; never
+# longer than the request has left). A relative path turns auto-approval off at start; a socket that is not there yet
+# is no error, every request then goes to the phone.
+# judge_socket = "/run/rootnod-judge/judge.sock"
+# auto_judge_secs = 20
+# The most requests one agent session (or, without one, one user) may run without the owner in a rolling hour, at
+# least 1; more go to the phone.
+# auto_per_hour = 30
+# The most requests one user may run without the owner in a rolling hour, over all its sessions (1 to 10000, at least
+# auto_per_hour). Three critical verdicts for one user within an hour also stop automatic approval for that user until
+# they are an hour old.
+# auto_per_hour_user = 120
+# The language of the judge's summary and concerns (default "en").
+# auto_language = "de"

@@ -1,0 +1,15 @@
+# The judge's socket (ADR-0016). Only root (the approver) may connect; each connection starts one rootnod-judge@ instance.
+[Unit]
+Description=rootnod judge socket (is this request critical?)
+
+[Socket]
+ListenStream=/run/rootnod-judge/judge.sock
+SocketUser=root
+SocketGroup=root
+SocketMode=0600
+DirectoryMode=0700
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

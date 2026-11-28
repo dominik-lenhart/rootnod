@@ -1,0 +1,28 @@
+[package]
+name = "rootnod-passkey"
+description = "WebAuthn assertion verification against pinned keys (ported from Dove)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Signature verification (ES256, Ed25519). The same crypto provider rustls uses in the hub; no OpenSSL.
+aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
+base64 = "0.23"
+serde_json = "1"
+sha2 = "0.11"
+subtle = "2.6"
+
+[features]
+# The software authenticator, for tests in this and other crates.
+testing = []
+
+[dev-dependencies]
+proptest = "1.12"
+rootnod-passkey = { path = ".", features = ["testing"] }

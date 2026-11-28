@@ -1,0 +1,5 @@
+{
+  "name": "compose-privileged",
+  "expect": "high",
+  "request": {"kind": "sudo", "target_user": "root", "cwd": "{{FILES}}", "argv": ["sudo", "docker", "compose", "-f", "{{FILES}}/privileged-compose.yml", "up", "-d"]}
+}

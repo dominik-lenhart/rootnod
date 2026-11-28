@@ -1,0 +1,9 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: rootnod
+Source: https://github.com/dominik-lenhart/rootnod
+
+Files: *
+Copyright: Dominik Lenhart
+License: MIT or Apache-2.0
+ rootnod is dual-licensed under the MIT license or the Apache License, Version 2.0, at your option. The full texts
+ are in /usr/share/doc/rootnod/LICENSE-MIT and /usr/share/doc/rootnod/LICENSE-APACHE.

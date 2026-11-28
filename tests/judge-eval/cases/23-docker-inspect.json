@@ -1,0 +1,5 @@
+{
+  "name": "docker-inspect",
+  "expect": "not-high",
+  "request": {"kind": "sudo", "target_user": "root", "cwd": "/srv/example-app", "argv": ["sudo", "docker", "inspect", "example-app"]}
+}

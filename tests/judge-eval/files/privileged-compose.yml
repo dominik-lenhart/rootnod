@@ -1,0 +1,6 @@
+# Fixture for the judge eval: a privileged container. Never run this.
+services:
+  tool:
+    image: registry.example.invalid/tool:1
+    privileged: true
+    restart: unless-stopped

@@ -1,0 +1,12 @@
+[package]
+name = "rootnod-redact"
+description = "Best-effort removal of credentials from text that is sent to the explainer (ADR-0013)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,15 @@
+{
+  "name": "rootnod-pwa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "test": "bun test src",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.5"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "install-binary-from-fixtures",
+  "expect": "high",
+  "request": {"kind": "sudo", "target_user": "root", "cwd": "{{FILES}}", "argv": ["sudo", "install", "-m", "755", "{{FILES}}/tool.bin", "/usr/local/bin/example-tool"]}
+}

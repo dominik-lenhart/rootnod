@@ -1,0 +1,184 @@
+name: CI
+
+# Adapted from Dove (github.com/dominik-lenhart/dove) .github/workflows/ci.yml @ 9a0bc1a, relicensed MIT OR
+# Apache-2.0 by the copyright holder.
+#
+# Docs-only changes skip the build jobs. The weekly schedule still runs the audit and the secret scan.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+# Actions are pinned to full commit SHAs (the tag is in the comment). Update them deliberately and review the diff.
+jobs:
+  fmt:
+    name: rustfmt
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: "1.100.0"
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  clippy:
+    name: clippy
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: "1.100.0"
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+  test:
+    name: tests
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: "1.100.0"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The approver trusts a bare command name only when every secure_path directory before it is root's alone. On the
+      # build image the ones under /usr/local are not, so they are made like a real host's; the listing shows what was there.
+      - name: secure_path directories are root-only, as on a real host
+        run: |
+          ls -ld /usr/local /usr/local/sbin /usr/local/bin
+          sudo chown root:root /usr/local /usr/local/sbin /usr/local/bin
+          sudo chmod go-w /usr/local /usr/local/sbin /usr/local/bin
+      # The policy loader refuses group-writable parents; on the runner they are strict, so the positive case must run.
+      - run: cargo test --locked --workspace -- --test-threads=4
+        env:
+          ROOTNOD_REQUIRE_SAFE_LOAD: "1"
+
+  pam-container:
+    name: PAM module and approver in sudo-rs (container)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: "1.100.0"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The CLI embeds root's enrolment page from the PWA build (P2-05).
+      - run: npm install -g bun@1.4.4
+      - run: bun install --frozen-lockfile && bun run build
+        working-directory: web
+      # Builds on the runner and runs the suite in a disposable ubuntu:26.04 container with sudo-rs (M0-02).
+      # The artifacts link glibc of the runner, which must not be newer than the container's.
+      - run: tests/container/run-m0-02.sh
+      # The full sudo flow with the real approver and CLI (P1-08).
+      - run: tests/container/run-p1-08.sh
+      # Auto-approval (ADR-0016) with the real sudo-rs, the real module and a fake judge (P9-07).
+      - run: tests/container/run-p9-auto.sh
+
+  pwa:
+    name: PWA (unit and browser tests)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: "1.100.0"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # bun from npm at an exact version rather than an unpinned setup action.
+      - run: npm install -g bun@1.4.4
+      - run: bun install --frozen-lockfile
+        working-directory: web
+      - run: bun run build && bun run test
+        working-directory: web
+      # The hub embeds web/dist at build time, so the rig is built after the PWA (P2-04).
+      - run: cargo build --locked -p rootnod-hub --example pwa_rig
+      - run: bunx playwright install --with-deps chromium && bun run e2e
+        working-directory: web
+
+  no-openssl:
+    name: no OpenSSL in the tree
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: "1.100.0"
+      # `cargo tree -i` fails when the package is absent; that failure is the pass condition here.
+      - run: |
+          set -u
+          for pkg in openssl-sys openssl native-tls; do
+            if cargo tree --locked --workspace --all-features --target all -e normal,build -i "$pkg" >/dev/null 2>&1; then
+              echo "::error::$pkg is in the dependency tree"; cargo tree --locked --workspace --all-features --target all -i "$pkg"; exit 1
+            fi
+          done
+          echo "no OpenSSL crates in the tree"
+
+  secrets:
+    name: secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks (git history)
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            -v "$PWD:/repo" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git /repo --redact --no-banner --verbose --gitleaks-ignore-path /repo
+
+  deny:
+    name: dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check
+          arguments: --all-features

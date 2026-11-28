@@ -1,0 +1,44 @@
+# The root daemon behind consent-mode sudo and the secret vault (ADR-0011, ADR-0012). See deploy/INSTALL.md.
+[Unit]
+Description=rootnod approver (consent for sudo, secret vault)
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/rootnod-approver --config /etc/rootnod/approver.toml
+# The vault key: /etc/credstore.encrypted/vault-kek (systemd-creds). ImportCredential= leaves a missing or
+# undecryptable key to the approver, which then runs with the vault off; LoadCredentialEncrypted= would refuse to
+# start it and take sudo approvals down with the vault.
+ImportCredential=vault-kek
+RuntimeDirectory=rootnod
+RuntimeDirectoryMode=0711
+StateDirectory=rootnod
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=2
+
+# It reads /proc of its peers (cmdline, exe, cwd, ancestry), so no ProtectProc= or ProcSubset=.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+# systemd answers every openat2 with ENOSYS under this; the approver's file re-check (auto-approval) is built to
+# work with it (openat one component at a time) and logs one line at start if it cannot.
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

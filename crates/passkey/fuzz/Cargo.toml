@@ -1,0 +1,39 @@
+# Coverage-guided fuzzing of the passkey parsers (P1-02). Needs nightly and cargo-fuzz:
+#   cargo +nightly fuzz run cbor -- -max_total_time=300
+# Not a workspace member, so stable builds and CI never compile it.
+[package]
+name = "rootnod-passkey-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+rootnod-passkey = { path = "..", features = ["testing"] }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "cbor"
+path = "fuzz_targets/cbor.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "registration"
+path = "fuzz_targets/registration.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "assertion"
+path = "fuzz_targets/assertion.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,7 @@
+# Copied from Dove (github.com/dominik-lenhart/dove) rust-toolchain.toml @ 9a0bc1a, relicensed MIT OR Apache-2.0 by the copyright holder.
+# The toolchain used for development, CI and release builds. Bump it deliberately (and `rust-version` in Cargo.toml
+# and the toolchain in .github/workflows/*.yml) in one commit.
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

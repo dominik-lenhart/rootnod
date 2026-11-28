@@ -1,0 +1,23 @@
+# /etc/rootnod/hub.toml (root:rootnod-hub 0640). `rootnod admin tailscale setup` sets origin.
+origin = "https://<host>.<tailnet>.ts.net"
+
+# The Tailscale logins that may open the hub (Tailscale-User-Login, `tailscale status` shows them).
+owner_logins = ["<owner login>"]
+
+# listen = "127.0.0.1:8433"
+
+# Plain-language hints for requests (ADR-0013). Off unless set: the request then goes to a language model (with
+# credentials redacted, best-effort). The explainer is deploy/systemd/rootnod-explain.socket; see INSTALL.md.
+# explain_socket = "/run/rootnod-explain/explain.sock"
+# explain_language = "en"
+
+# P8-01: a request still pending this many seconds after its push gets one more push (once). 0 turns it off.
+# remind_after_secs = 90
+# (An older hub refuses this key: remove it before rolling back.)
+
+# ADR-0016: once a day at this time (HH:MM, this host's local time), if the approver's auto_approve is "low" or
+# "medium" and something ran automatically, one push with the two counts (ran automatically, came to you) for the 24 hours before the push. It opens the History filtered to
+# the automatic ones. Unset: none. A minute the hub was not running for sends nothing that day; a push that reached
+# no device is tried again within the same minute. In "observe" (and "off") nothing is sent: nothing ran by itself.
+# (An older hub refuses this key.)
+# digest_at = "20:00"

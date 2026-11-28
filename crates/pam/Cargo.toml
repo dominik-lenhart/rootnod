@@ -1,0 +1,26 @@
+[package]
+name = "pam-rootnod"
+description = "Thin PAM client for sudo-rs: asks rootnod-approver, any error denies"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# cdylib is what PAM loads (installed as pam_rootnod.so); rlib lets the tests link the same code.
+[lib]
+name = "pam_rootnod"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The only dependency of the module that runs inside setuid sudo. Used for SO_PEERCRED.
+libc = "0.2"
+
+[features]
+# Test builds only: the module argument `test_panic` makes it panic, to prove the FFI boundary denies. Never enabled
+# in a release build.
+test-panic = []

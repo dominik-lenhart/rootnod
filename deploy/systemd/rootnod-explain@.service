@@ -1,0 +1,50 @@
+# One explanation (ADR-0013): the hub writes the request to the socket, a language model answers on it. Its only tool
+# is rootnod-explain-read (MCP, /etc/rootnod/explain-mcp.json): read-only, the allowed directories there, no secret
+# files, redacted. Runs under a throwaway user with no access to rootnod's state or the vault, so it reads only files
+# with read permission for others; home directories are hidden except what a drop-in binds in read-only, e.g.
+# rootnod-explain@.service.d/read.conf: [Service] BindReadOnlyPaths=-/home/<user>/projects The model
+# client is a root-owned copy (never the agents' own install, which their user can replace), and its login token
+# is in /etc/rootnod/explain.env (root, 0600: CLAUDE_CODE_OAUTH_TOKEN=..., from `claude setup-token`).
+[Unit]
+Description=rootnod explainer (one request)
+
+[Service]
+Type=simple
+DynamicUser=yes
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+EnvironmentFile=/etc/rootnod/explain.env
+RuntimeDirectory=rootnod-explain-%i
+Environment=HOME=/run/rootnod-explain-%i
+Environment=DISABLE_AUTOUPDATER=1 DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+# --tools "" turns off every built-in tool (no shell, no web, no writes); only the read tool is allowed.
+ExecStart=/opt/rootnod-explain/claude -p --model sonnet --max-turns 8 --tools "" --mcp-config /etc/rootnod/explain-mcp.json --strict-mcp-config --allowedTools mcp__files__read_file,mcp__files__list_dir --setting-sources "" --no-session-persistence --system-prompt-file /etc/rootnod/explain-prompt.txt --output-format stream-json --verbose
+# Shorter than the hub's wait (120 s), so a run the hub gives up on is already stopped.
+RuntimeMaxSec=110
+MemoryMax=1G
+TasksMax=128
+UMask=0077
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=tmpfs
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+# Not MemoryDenyWriteExecute: the model client is a JavaScript runtime with a JIT.
+InaccessiblePaths=-/var/lib/rootnod -/var/lib/rootnod-hub -/run/rootnod -/etc/credstore.encrypted

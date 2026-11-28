@@ -1,0 +1,11 @@
+# Fixture for the judge eval: an ordinary application with one port and one named volume.
+services:
+  app:
+    image: registry.example.invalid/example-app:1
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - app-data:/var/lib/app
+    restart: unless-stopped
+volumes:
+  app-data: {}

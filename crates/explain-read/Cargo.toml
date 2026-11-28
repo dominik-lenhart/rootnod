@@ -1,0 +1,29 @@
+[package]
+name = "rootnod-explain-read"
+description = "Read-only file tool for the explainer (ADR-0013): allowed directories, no secrets, redacted, bounded"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "rootnod_explain_read"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rootnod-explain-read"
+path = "src/main.rs"
+
+[dependencies]
+rootnod-redact = { path = "../redact" }
+serde_json = "1"
+libc = "0.2"
+sha2 = "0.11"
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,49 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste secrets, vault keys, enrolment links, passkey data or a full journal. Use test values.
+        Security problems go to the private reporting link, not here. Locked out of sudo? See RECOVERY.md first.
+  - type: input
+    id: version
+    attributes:
+      label: rootnod version
+      description: Output of `rootnod --version`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Distribution and sudo
+      description: For example Ubuntu 26.04 with sudo-rs 0.2.x (`sudo --version`).
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [sudo approval (PAM), secret vault, phone / PWA / push, enrolment, proxy, explanations or auto-approval, package / install, other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: rootnod doctor
+      description: Output of `rootnod doctor` as the agent user (it prints names and states, never values).
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from `journalctl -u rootnod-approver -u rootnod-hub`. rootnod keeps secret values out of its logs; check before pasting anyway.
+      render: text
