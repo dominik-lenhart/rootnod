@@ -532,9 +532,45 @@ fn the_shipped_policy_allows_nothing_that_discloses() {
         "journalctl -u nginx -o json",
         "journalctl -u nginx -o verbose",
         "nginx -T",
+        "systemctl status user@1000.service",
+        "systemctl status system.slice",
+        "journalctl -u system.slice",
+        "journalctl -u user@1000.service -n 50",
     ] {
         let words: Vec<String> = s.split(' ').map(String::from).collect();
         assert!(rootnod_policy::suggest::discloses(&words), "case is not a disclosing one: {s}");
         assert_ne!(p.evaluate_sudo(&argv(&format!("sudo {s}"))).verdict, Verdict::Allow, "{s}");
+    }
+}
+
+/// An allow rule never hands out what other services keep secret, whatever the owner's policy says: such a command
+/// becomes an ask under the rule id `discloses` (review M2). Every other allow is untouched.
+#[test]
+fn an_allow_rule_never_covers_a_disclosing_command() {
+    let rules = [
+        r#"["docker", "inspect", "**"]"#,
+        r#"["/usr/bin/docker", "logs", "**"]"#,
+        r#"["systemctl", "show", "**"]"#,
+        r#"["systemctl", "status", "**"]"#,
+        r#"["journalctl", "**"]"#,
+        r#"["uptime"]"#,
+    ];
+    let mut text = String::from("version = 1\ndefault = \"deny\"\n");
+    for (i, r) in rules.iter().enumerate() {
+        text.push_str(&format!("[[rule]]\nid = \"r{i}\"\nverdict = \"allow\"\ncommand = {r}\n"));
+    }
+    let p = Policy::parse(&text).unwrap();
+    for s in [
+        "sudo docker inspect web",
+        "sudo /usr/bin/docker logs web",
+        "sudo systemctl show nginx",
+        "sudo systemctl status user@1000.service",
+        "sudo journalctl",
+    ] {
+        let o = p.evaluate_sudo(&argv(s));
+        assert_eq!((o.verdict, o.rule_id.as_str(), o.rule_grantable), (Verdict::Ask, DISCLOSES_RULE_ID, false), "{s}");
+    }
+    for s in ["sudo systemctl status nginx", "sudo uptime"] {
+        assert_eq!(p.evaluate_sudo(&argv(s)).verdict, Verdict::Allow, "{s}");
     }
 }

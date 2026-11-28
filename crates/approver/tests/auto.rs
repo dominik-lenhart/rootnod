@@ -541,6 +541,17 @@ fn not_plain_protected_and_too_large_never_reach_the_judge() {
         let argv = vec![b"sudo".to_vec(), b"sh".to_vec(), b"-c".to_vec(), format!("echo x{c}y").into_bytes()];
         cases.push(("sudo", argv, format!("not automatic: it names a protected subject ({c})")));
     }
+    // Reads of what other services keep secret (review M2) are the owner's to give, never the judge's.
+    for c in [
+        "sudo docker inspect web",
+        "sudo /usr/bin/docker logs web",
+        "sudo systemctl cat nginx",
+        "sudo systemctl show -p Environment nginx",
+        "sudo journalctl -n 50",
+        "sudo journalctl -u nginx -o json",
+    ] {
+        cases.push(("sudo", words(c), "not automatic: it names a protected subject (other services' secrets)".into()));
+    }
     for (service, argv, note) in cases {
         let id = match a.admit_sudo(&peer_in(500, argv.clone()), service, &policy()) {
             Admission::Ask { id, .. } => id,

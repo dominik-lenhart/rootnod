@@ -8,8 +8,8 @@
 #
 # This shipped list is read-only diagnostics that disclose nothing other services keep secret: unit files and
 # environment (`systemctl cat`, `show`), container configuration and output (`docker inspect`, `logs`) and the whole
-# journal stay at ask (review M2, `rootnod_policy::suggest::discloses`). Extend it from the journal (`rootnod`
-# allow-list tuning, P4-03), through an approved sudo.
+# journal stay at ask (review M2, `rootnod_policy::suggest::discloses`); the approver asks for them even under an
+# allow rule. Extend the list from the journal (`rootnod` allow-list tuning, P4-03), through an approved sudo.
 version = 1
 default = "ask"
 

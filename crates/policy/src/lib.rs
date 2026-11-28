@@ -56,6 +56,9 @@ pub use sudo_args::{Invocation, parse as parse_sudo};
 pub const POLICY_VERSION: u32 = 1;
 pub const MAX_POLICY_BYTES: u64 = 1024 * 1024;
 pub const DEFAULT_RULE_ID: &str = "default";
+/// The rule id of an ask that an allow rule would have given to a command that reads out what other services keep
+/// secret ([`discloses_command`], review M2).
+pub const DISCLOSES_RULE_ID: &str = "discloses";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -115,6 +118,15 @@ fn is_option(arg: &[u8]) -> bool {
 
 fn basename(p: &[u8]) -> &[u8] {
     p.rsplit(|&b| b == b'/').next().unwrap_or(p)
+}
+
+/// Whether a command (as sudo runs it, argv[0] by basename) reads out what other services keep secret
+/// ([`suggest::discloses`]). No allow rule covers such a command, and it never reaches the auto-approval judge.
+pub fn discloses_command(cmd: &[Vec<u8>]) -> bool {
+    let Some((first, rest)) = cmd.split_first() else { return false };
+    let mut words = vec![String::from_utf8_lossy(basename(first)).into_owned()];
+    words.extend(rest.iter().map(|a| String::from_utf8_lossy(a).into_owned()));
+    suggest::discloses(&words)
 }
 
 /// The command with argv[0] reduced to its basename, for ask/deny matching.
@@ -407,6 +419,14 @@ impl Policy {
             return Outcome { verdict: Verdict::Ask, rule_id: r.id.clone(), rule_grantable };
         }
         if let (Some(r), true) = (first(Verdict::Allow), plain_root) {
+            // An allow would hand other services' secrets to every requester without a tap (review M2).
+            if discloses_command(cmd) {
+                return Outcome {
+                    verdict: Verdict::Ask,
+                    rule_id: DISCLOSES_RULE_ID.to_string(),
+                    rule_grantable: false,
+                };
+            }
             return Outcome { verdict: Verdict::Allow, rule_id: r.id.clone(), rule_grantable: false };
         }
         default
