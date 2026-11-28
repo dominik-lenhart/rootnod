@@ -344,6 +344,9 @@ fn forms_that_disclose_root_only_data_get_no_rule() {
         "sudo docker-compose logs web",
         "sudo podman inspect web",
         "sudo podman ps --no-trunc",
+        "sudo podman generate kube web",
+        "sudo podman kube generate web",
+        "sudo podman generate systemd web",
     ] {
         let s = suggest(&policy, &approved(cmd, 3, NOW), NOW, 14, 3, &any);
         assert_eq!(s.len(), 1, "{cmd}");

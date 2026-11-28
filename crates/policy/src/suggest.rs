@@ -376,6 +376,8 @@ pub fn discloses(command: &[String]) -> bool {
                 || (args.first().is_some_and(|a| a == "image")
                     && matches!(args.get(1).map(String::as_str), Some("ls" | "list")));
             READS.iter().any(|w| has(w))
+                // `podman generate kube|systemd|spec` writes the container's spec, environment included.
+                || (first == "podman" && has("generate"))
                 || (compose && (has("config") || has("convert")))
                 || (args.iter().any(|a| a.starts_with("--no-trunc")) && !image_listing)
         }
