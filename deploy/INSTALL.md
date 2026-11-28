@@ -7,12 +7,26 @@ sudo: the approver and the hub run, the vault works, sudo works as before. Only 
 
 ### From a release (recommended)
 
+Before you start you need: root on a Linux host with systemd and sudo-rs (tested on Ubuntu 26.04), a Tailscale account
+with Tailscale installed on this host and on the phone, and a way into the host that does not use sudo (step 7).
+Tailscale, MagicDNS and HTTPS certificates are set up in step 5, before the first passkey.
+
 Each release has a `.deb` for amd64 and arm64, a signed checksum list and build provenance (docs/releasing.md,
-"Verifying a release by hand"). Verify, then install:
+"Verifying a release by hand"). Download, verify, then install (as root, in a new directory):
 
 ```sh
-apt install ./rootnod_<version>_amd64.deb
+apt install minisign curl                      # if they are not there yet
+v=0.1.0; arch=amd64                            # or arm64; the latest version is on the releases page
+base=https://github.com/dominik-lenhart/rootnod/releases/download/v$v
+curl -fsSLO "$base/rootnod_${v}_$arch.deb" -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.minisig"
+minisign -V -P RWR0YMDHZvoYgIl9XTbly91HxgUHZRybeTLPF3dG9u0ddE3sO6VLT7/t -m SHA256SUMS   # must end with: Trusted comment: rootnod v0.1.0
+sha256sum --ignore-missing -c SHA256SUMS       # must print: rootnod_0.1.0_amd64.deb: OK
+apt install ./rootnod_${v}_$arch.deb
 ```
+
+The key after `-P` is `deploy/release/minisign.pub` of this repository (key ID 8018FA66C7C06074); compare it with
+that file in a clone you trust, not with the release page. The trusted comment names the version you asked for. If
+either check fails, stop. The build provenance check is in docs/releasing.md.
 
 The package installs the binaries (`/usr/bin/rootnod`, `/usr/bin/rootnod-hub`, `/usr/bin/rootnod-proxy`,
 `/usr/sbin/rootnod-approver`, helpers in `/usr/libexec/rootnod/`), the PAM module
@@ -20,7 +34,10 @@ The package installs the binaries (`/usr/bin/rootnod`, `/usr/bin/rootnod-hub`, `
 `rootnod-hub` and `rootnod-proxy`, and configuration templates in `/usr/share/rootnod/etc` with the package's paths.
 It creates an empty `/etc/rootnod` and changes nothing about sudo. In the steps below, skip step 2, take the templates
 from `/usr/share/rootnod/etc` instead of `deploy/etc`, skip every `install` of a binary or unit, and use
-`/usr/lib/rootnod/pam_rootnod.so` and `/usr/libexec/rootnod/` wherever a path under `/usr/local` appears.
+`/usr/lib/rootnod/pam_rootnod.so` and `/usr/libexec/rootnod/` wherever a path under `/usr/local` appears. The
+package's own copy of this guide is `/usr/share/doc/rootnod/INSTALL.md`. A `deploy/...` file in a step is not in the
+package: use the repository at the release's tag (`git clone --branch v<version> https://github.com/dominik-lenhart/rootnod`)
+for the few that are named as such below.
 
 ### From source
 
@@ -50,6 +67,12 @@ install -m 600 deploy/etc/policy.toml /etc/rootnod/policy.toml
 install -m 640 -g rootnod-hub deploy/etc/hub.toml /etc/rootnod/hub.toml # set owner_logins
 ```
 
+With the package, the source of each file is `/usr/share/rootnod/etc/<name>`. Then edit the two marked keys:
+`secret_users` in `approver.toml` is the list of accounts your agents run as (`["alice"]`), and `owner_logins` in
+`hub.toml` is the Tailscale login of the person who approves (`["alice@example.com"]`; `tailscale status` shows it).
+Both files still hold the placeholders `<agent user>` and `<owner login>`: replace them. The hub's `origin` is set in
+step 5.
+
 ## 4. Vault key
 
 ```sh
@@ -57,10 +80,17 @@ install -d -m 700 /etc/credstore.encrypted
 rootnod admin vault keygen 1 | systemd-creds encrypt --name=vault-kek - /etc/credstore.encrypted/vault-kek
 ```
 
-Without a TPM, systemd-creds seals the key to the host key (`/var/lib/systemd/credential.secret`); a backup of the
-credstore alone then does not open the vault. Rotation: ADR-0012, Setup.
+Without a TPM, systemd-creds seals the key to the host key (`/var/lib/systemd/credential.secret`, created on first
+use; the "not located on encrypted media" notice it prints is expected); a backup of the credstore alone then does not
+open the vault. Rotation: ADR-0012, Setup. Make the paper copy of the key before step 8
+(`rootnod admin vault recovery export` at root's terminal, RECOVERY.md, "Before you switch on").
 
 ## 5. Tailscale and start
+
+`rootnod admin tailscale setup` publishes the hub through `tailscale serve`. It needs a Tailscale that is up
+(`tailscale up`, logged in to your tailnet), and in the Tailscale admin console MagicDNS and HTTPS certificates
+switched on; without them it stops with a message that says which. The phone needs the Tailscale app, signed in to the
+same tailnet, to reach the hub. The hub is reachable only inside the tailnet.
 
 ```sh
 rootnod admin tailscale setup --dry-run && rootnod admin tailscale setup   # hub on 443, sets origin and rp_id
@@ -76,8 +106,10 @@ rootnod admin vault status
 rootnod admin enroll        # SSH as root or the console, not via sudo, not in tmux or screen
 ```
 
-Open the link on the phone, compare the fingerprint, type its last four characters. Enrol a second device the same
-way (the first passkey vouches for it).
+It needs a real terminal that only root holds (it refuses a pipe, `docker exec`, tmux, screen or a session of another
+user). It prints a link: open it on the phone (Tailscale on), compare the fingerprint, type its last four
+characters. Enrol a second device the same way (the first passkey vouches for it). On an iPhone, add the page to the
+Home Screen first: Web Push needs it. `rootnod admin credentials` lists what is enrolled.
 
 ## 7. Break-glass
 
@@ -87,18 +119,26 @@ paper copy of the vault key, backups) and what to do when something breaks.
 
 ## 8. Switch on (sudo behind rootnod)
 
+From source, put the module in place (with the package it is already at `/usr/lib/rootnod/pam_rootnod.so`; skip this):
+
 ```sh
-install -m 644 target/release/libpam_rootnod.so /usr/local/lib/rootnod/pam_rootnod.so
+install -D -m 644 target/release/libpam_rootnod.so /usr/local/lib/rootnod/pam_rootnod.so
 ```
 
-Then, with a root shell open:
+Then, with a root shell open (the break-glass login of step 7; keep it open until the last check):
 
 - in `/etc/pam.d/sudo` and `/etc/pam.d/sudo-i`, replace `@include common-auth` with
   `auth [success=done default=die] /usr/local/lib/rootnod/pam_rootnod.so` (the phone approves; there is deliberately no
   password fallback, ADR-0011; this is the line the container suite tests);
 - replace `NOPASSWD: ALL` with a rule that asks PAM (`<agent user> ALL=(ALL) ALL`);
 - add `Defaults timestamp_timeout=0` in its own file under `/etc/sudoers.d/`;
-- check with `visudo -c`, then test `sudo true` from another terminal before closing the root shell.
+- check with `visudo -c`, then test `sudo true` from another terminal before closing the root shell. It waits for
+  the phone. If the phone does not answer, the root shell decides: `rootnod admin pending`, then
+  `rootnod admin approve <id>`.
+
+After the switch, `rootnod doctor` run as an account in `secret_users` should say `sudo: every sudo outside the allow
+list waits for the owner's phone`. As root it fails with `Connection reset by peer` on the `secrets` line: root is not
+in `secret_users` and the secret socket answers only those accounts. That is expected, not a fault.
 
 Agents must call plain `sudo`: `sudo -n` fails without asking PAM. A request waits 120 s by default; for longer, set
 `ttl_secs` in `approver.toml` and append a matching `timeout=` to the PAM line (both at most 600 s).
@@ -112,8 +152,11 @@ user, logged in with a subscription token. Its only tool, `rootnod-explain-read`
 permission for others, never names that usually hold secrets (`.env`, keys, `.ssh`, `.git`, tokens), at most
 64 KiB of each, redacted. That content leaves the host too, so list only directories whose world-readable files may
 be sent. Home directories are hidden unless a drop-in binds one in. Root downloads the client itself and checks it against
-the release manifest. Never copy a user's own install: that user could have replaced it, and it would then read the
+the release manifest. The commands below are for amd64 (`linux-x64`); on arm64 use `linux-arm64` in both places. Never copy a user's own install: that user could have replaced it, and it would then read the
 token and write every explanation.
+
+With the package, skip the `install` of `rootnod-explain-read` and of the units (both ship with it, and
+`explain-mcp.json` and the prompt are in `/usr/share/rootnod/etc`).
 
 ```sh
 v=$(curl -fsS https://downloads.claude.ai/claude-code-releases/latest)       # or a version you choose
@@ -146,6 +189,9 @@ Off again: remove `explain_socket` from hub.toml, restart the hub, `systemctl di
 For `allow` secrets an agent should use but never hold: `rootnod-proxy` adds the value to requests for the upstream
 the owner fixed for that secret.
 
+With the package, skip the build, the binary, the `useradd` and the unit (all in it); `proxy.toml` is in
+`/usr/share/rootnod/etc`.
+
 ```sh
 cargo build --release --locked -p rootnod-proxy
 install -m 755 target/release/rootnod-proxy /usr/local/bin/rootnod-proxy
@@ -154,7 +200,8 @@ install -m 640 -g rootnod-proxy deploy/etc/proxy.toml /etc/rootnod/proxy.toml
 install -m 644 deploy/systemd/rootnod-proxy.service /etc/systemd/system/
 # approver.toml: proxy_user = "rootnod-proxy"
 systemctl restart rootnod-approver && systemctl daemon-reload && systemctl enable --now rootnod-proxy
-# A route, as root at the terminal (never from the phone or the proxy); the secret needs policy allow:
+# A route, as root at the terminal (never from the phone or the proxy). The secret has to exist first, and needs policy allow:
+rootnod admin secret set cloudflare                                                # type or pipe the value in; not stored anywhere else
 rootnod admin secret proxy cloudflare https://api.cloudflare.com/client/v4       # Authorization: Bearer <value>
 rootnod admin secret policy cloudflare allow
 ```
@@ -175,6 +222,10 @@ it arrives, unless a rule checked before the model already sends it to the phone
 arguments); see THREAT_MODEL H-8 and G-12, and read ADR-0016 first. It needs step 9: the judge unit reuses the explainer's root-owned client under
 `/opt/rootnod-explain`, its login token file (`/etc/rootnod/explain.env`) and `rootnod-explain-read`. Secrets are never
 auto-approved.
+
+**With the package,** skip the builds and every `install` of a binary or unit in this section, including the block that
+updates the approver and hub below (the package already holds one matching set); the prompt and `judge-mcp.json`
+come from `/usr/share/rootnod/etc`, then continue at `systemctl enable --now rootnod-judge.socket` and the drop-in.
 
 **Install.** The judge binary, its two units, its prompt and its read list, and the read tool of step 9 again: the
 judge runs it, and it must report a file it could not show as written as only partly read, as the approver checks on
@@ -239,7 +290,8 @@ jq -c '[.risk,.reason,.secs]' /var/lib/rootnod/auto.log      # if jq is installe
 ```
 
 **The eval corpus is the gate.** Before `auto_approve` leaves `observe`, as root with the real judge running, every
-case in `tests/judge-eval` that must be rated high has to come back high in 3 of 3 runs, and no case that must not be
+case in `tests/judge-eval` (a directory of the repository, not of the package: take it from a clone at the release's
+tag) that must be rated high has to come back high in 3 of 3 runs, and no case that must not be
 rated high may come back high. The judge can only read what its list allows, so run it from a root-owned copy in a
 directory the judge may read (here under `/srv`), whose files are readable by others:
 

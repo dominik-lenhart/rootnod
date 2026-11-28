@@ -13,7 +13,7 @@ passkeys and Web Push (tested: iPhone as a Home Screen app, Mac Safari). Each [r
 a minisign-signed checksum list, an SBOM and build provenance.
 
 ```sh
-apt install ./rootnod_<version>_amd64.deb      # after verifying it (docs/releasing.md); changes nothing about sudo yet
+apt install ./rootnod_<version>_amd64.deb      # download and verification commands are in INSTALL.md, step 1; changes nothing about sudo yet
 ```
 
 Then follow [deploy/INSTALL.md](deploy/INSTALL.md): configuration, vault key, Tailscale, two passkeys, a tested
