@@ -511,3 +511,30 @@ fn the_vault_key_export_is_never_allowed_or_asked_through_sudo() {
     // Other admin commands keep the default.
     assert_eq!(v("sudo rootnod admin vault status"), Verdict::Ask);
 }
+
+/// Review M2 (`suggest::discloses`): commands that read out what other services keep secret (unit files and
+/// environment, container configuration, environment and output, the whole journal or every field of it, the whole
+/// web server configuration) never get an allow rule from the suggester. The shipped template must not hand them out
+/// either, or every requester reads them without a tap.
+#[test]
+fn the_shipped_policy_allows_nothing_that_discloses() {
+    let p = Policy::parse(SHIPPED).unwrap();
+    for s in [
+        "systemctl cat rootnod-hub",
+        "systemctl show rootnod-hub",
+        "systemctl show -p Environment rootnod-hub",
+        "docker inspect web",
+        "docker logs web",
+        "docker logs --tail 100 web",
+        "docker ps --no-trunc",
+        "journalctl",
+        "journalctl -n 100",
+        "journalctl -u nginx -o json",
+        "journalctl -u nginx -o verbose",
+        "nginx -T",
+    ] {
+        let words: Vec<String> = s.split(' ').map(String::from).collect();
+        assert!(rootnod_policy::suggest::discloses(&words), "case is not a disclosing one: {s}");
+        assert_ne!(p.evaluate_sudo(&argv(&format!("sudo {s}"))).verdict, Verdict::Allow, "{s}");
+    }
+}
