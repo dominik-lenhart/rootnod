@@ -1,11 +1,9 @@
 # Test fixtures that the secret scan (gitleaks, see .github/workflows/ci.yml) reports in the history. Each line is one
 # finding checked by hand: a made-up token or a shortened key body inside a test. Add a line only after reading the
 # finding; a real secret is rotated, never listed here.
-ecfe71a02af424b40bab7cbf780cba335e548450:crates/cli/src/profile.rs:generic-api-key:304
-72ce52af5300182d3ba21fa21b0a603044860e3e:crates/cli/src/scrub.rs:private-key:302
-4d17755893c5c8e521d52fd7c50ea4887fc2b885:crates/redact/src/lib.rs:private-key:549
-2cb008a68ebc29086a21d5509c960d47d65943e4:crates/approver/src/hub.rs:generic-api-key:353
-2cb008a68ebc29086a21d5509c960d47d65943e4:crates/cli/src/enroll_web.rs:generic-api-key:405
-2cb008a68ebc29086a21d5509c960d47d65943e4:crates/cli/src/enroll_web.rs:generic-api-key:417
-91ceafda1db77808e57933af62b6bcd3122f0c63:crates/approver/src/hub.rs:generic-api-key:434
-91ceafda1db77808e57933af62b6bcd3122f0c63:crates/approver/src/hub.rs:generic-api-key:435
+804684ded83bb4eddcf1b185d496a9c9d33562e4:crates/approver/src/hub.rs:generic-api-key:704
+804684ded83bb4eddcf1b185d496a9c9d33562e4:crates/cli/src/enroll_web.rs:generic-api-key:406
+804684ded83bb4eddcf1b185d496a9c9d33562e4:crates/cli/src/enroll_web.rs:generic-api-key:418
+804684ded83bb4eddcf1b185d496a9c9d33562e4:crates/cli/src/scrub.rs:private-key:334
+804684ded83bb4eddcf1b185d496a9c9d33562e4:crates/cli/src/profile.rs:generic-api-key:393
+804684ded83bb4eddcf1b185d496a9c9d33562e4:crates/redact/src/lib.rs:private-key:577
