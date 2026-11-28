@@ -549,9 +549,16 @@ fn not_plain_protected_and_too_large_never_reach_the_judge() {
         "sudo systemctl show -p Environment nginx",
         "sudo journalctl -n 50",
         "sudo journalctl -u nginx -o json",
+        "sudo env docker inspect web",
+        "sudo timeout 5 systemctl status",
     ] {
         cases.push(("sudo", words(c), "not automatic: it names a protected subject (other services' secrets)".into()));
     }
+    cases.push((
+        "sudo",
+        vec![b"sudo".to_vec(), b"sh".to_vec(), b"-c".to_vec(), b"docker logs web | tail".to_vec()],
+        "not automatic: it names a protected subject (other services' secrets)".into(),
+    ));
     for (service, argv, note) in cases {
         let id = match a.admit_sudo(&peer_in(500, argv.clone()), service, &policy()) {
             Admission::Ask { id, .. } => id,

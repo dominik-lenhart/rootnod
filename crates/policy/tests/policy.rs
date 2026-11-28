@@ -565,6 +565,9 @@ fn an_allow_rule_never_covers_a_disclosing_command() {
         "sudo /usr/bin/docker logs web",
         "sudo systemctl show nginx",
         "sudo systemctl status user@1000.service",
+        "sudo systemctl status",
+        "sudo systemctl status nginx*",
+        "sudo systemctl status /home",
         "sudo journalctl",
     ] {
         let o = p.evaluate_sudo(&argv(s));
@@ -573,4 +576,46 @@ fn an_allow_rule_never_covers_a_disclosing_command() {
     for s in ["sudo systemctl status nginx", "sudo uptime"] {
         assert_eq!(p.evaluate_sudo(&argv(s)).verdict, Verdict::Allow, "{s}");
     }
+}
+
+/// The check reaches commands inside wrappers and shell strings too, and the narrow forms an owner relies on stay
+/// allowed (a `--since` value with spaces is one argument, not a script).
+#[test]
+fn disclosing_commands_are_found_behind_wrappers_and_narrow_forms_stay_allowed() {
+    let w = |s: &str| -> Vec<Vec<u8>> { s.split(' ').map(|a| a.as_bytes().to_vec()).collect() };
+    for s in [
+        "env docker inspect web",
+        "timeout 5 journalctl -n 50",
+        "nice -n 5 systemctl cat nginx",
+        "/usr/bin/env /usr/bin/docker logs web",
+    ] {
+        assert!(discloses_command(&w(s)), "{s}");
+    }
+    assert!(discloses_command(&[b"sh".to_vec(), b"-c".to_vec(), b"docker inspect web | head".to_vec()]));
+    assert!(discloses_command(&[b"bash".to_vec(), b"-c".to_vec(), b"cd /srv && journalctl".to_vec()]));
+    for s in [
+        "systemctl status nginx",
+        "systemctl status nginx --no-pager",
+        "systemctl --no-pager -n 50 status nginx rootnod-hub.service",
+        "journalctl -u nginx",
+        "journalctl -u nginx -n 100 --no-pager",
+        "journalctl --unit=nginx --lines=50 -r",
+        "journalctl -u nginx -f",
+        "journalctl -u nginx -o short-iso -p err",
+        "journalctl --disk-usage",
+        "docker ps",
+        "docker images --no-trunc",
+        "uptime",
+    ] {
+        assert!(!discloses_command(&w(s)), "{s}");
+    }
+    let since = [
+        b"journalctl".to_vec(),
+        b"-u".to_vec(),
+        b"nginx".to_vec(),
+        b"--since".to_vec(),
+        b"3 min ago".to_vec(),
+        b"--no-pager".to_vec(),
+    ];
+    assert!(!discloses_command(&since));
 }

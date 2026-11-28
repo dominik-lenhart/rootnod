@@ -255,14 +255,6 @@ pub fn narrow_unit(a: &str) -> bool {
 const UNIT_KINDS: &[&str] =
     &["service", "socket", "device", "mount", "automount", "swap", "target", "path", "timer", "slice", "scope"];
 
-/// A word that names a unit standing for many units: a slice, scope or other non-service kind, or a user manager; or
-/// a PID (an all-digit word), which `systemctl status` resolves to the unit of that process (PID 1: everything).
-fn broad_unit(a: &str) -> bool {
-    a == "-.slice"
-        || (!a.is_empty() && a.bytes().all(|c| c.is_ascii_digit()))
-        || (name_like(a, b":_.@-", 256) && a.contains(['.', '@']) && !narrow_unit(a))
-}
-
 /// The words of a `systemctl` command line that are not options or option values (`-n 50`, `--type service`).
 fn systemctl_words(args: &[String]) -> Vec<&str> {
     let mut words = Vec::new();
@@ -352,41 +344,132 @@ pub fn discloses(command: &[String]) -> bool {
     let Some((first, args)) = command.split_first() else { return false };
     let has = |w: &str| args.iter().any(|a| a == w);
     match first.as_str() {
-        // A unit that stands for many (a slice, a user manager: review) prints their processes and log lines.
+        // `status` must name one service's unit or more: no unit at all prints every process of the system, and a
+        // slice, user manager, PID, glob or path stands for many (review).
         "systemctl" => {
-            has("cat") || has("show") || (has("status") && systemctl_words(args).iter().any(|a| broad_unit(a)))
+            if has("cat") || has("show") {
+                return true;
+            }
+            let words = systemctl_words(args);
+            match words.iter().position(|w| *w == "status") {
+                Some(i) => {
+                    let units = &words[i + 1..];
+                    units.is_empty() || !units.iter().all(|u| narrow_unit(u))
+                }
+                None => false,
+            }
         }
-        // Full command lines of containers (`ps --no-trunc`); full image IDs (`images --no-trunc`) disclose nothing.
-        "docker" => has("inspect") || has("logs") || (has("ps") && has("--no-trunc")),
-        "nginx" | "angie" => has("-T"),
-        "journalctl" => {
-            // Every unit named must be one service's; a slice or scope stands for many (`-u system.slice`).
-            let units: Vec<&str> = args
-                .iter()
-                .enumerate()
-                .filter_map(|(i, a)| {
-                    if a == "-u" || a == "--unit" {
-                        Some(args.get(i + 1).map_or("", String::as_str))
-                    } else {
-                        a.strip_prefix("--unit=").or_else(|| a.strip_prefix("-u").filter(|u| !u.is_empty()))
-                    }
-                })
-                .collect();
-            let unit = !units.is_empty() && units.iter().all(|u| narrow_unit(u));
-            let all_fields = args.iter().enumerate().any(|(i, a)| {
-                let value = if a == "-o" || a == "--output" {
-                    args.get(i + 1).map(String::as_str)
-                } else {
-                    a.strip_prefix("--output=").or_else(|| a.strip_prefix("-o").filter(|v| !v.is_empty()))
-                };
-                value.is_some_and(|v| v == "verbose" || v == "export" || v.starts_with("json"))
-            });
-            // `--disk-usage` and `--list-boots` print no entries; every other form does.
-            let no_entries = (has("--disk-usage") || has("--list-boots")) && !has("-f") && !has("--follow");
-            (!unit && !no_entries) || all_fields
+        // Full command lines of containers (`--no-trunc` outside `images`), the configuration with its interpolated
+        // environment (`compose config`), container configuration and output.
+        "docker" => {
+            has("inspect")
+                || has("logs")
+                || (has("compose") && has("config"))
+                || (args.iter().any(|a| a.starts_with("--no-trunc")) && !has("images"))
         }
+        // `-T` alone or in a cluster (`-qT`).
+        "nginx" | "angie" => args.iter().any(|a| !a.starts_with("--") && a.starts_with('-') && a.contains('T')),
+        "journalctl" => journal_discloses(args),
         _ => false,
     }
+}
+
+/// `journalctl` stays narrow only in known forms: entries of named single services (`-u`/`--unit`), limited by count,
+/// time, priority or direction, in a short output format; or a form that prints no entries. Everything else, from a
+/// field match (`_PID=1`, `+`) and another journal (`-D`, `--file`, `-M`, `--merge`) to an unknown or bundled option,
+/// discloses: an allow list, so a form this check does not know asks.
+/// A journalctl option with a value: its short and long spelling, and the check of the value.
+type Valued<'a> = (&'a str, &'a str, &'a dyn Fn(&str) -> bool);
+
+fn journal_discloses(args: &[String]) -> bool {
+    const FLAGS: &[&str] = &[
+        "--no-pager",
+        "-r",
+        "--reverse",
+        "-f",
+        "--follow",
+        "-e",
+        "--pager-end",
+        "-q",
+        "--quiet",
+        "-x",
+        "--catalog",
+        "-l",
+        "--full",
+        "-a",
+        "--all",
+        "--no-hostname",
+        "--utc",
+        "-b",
+        "--boot",
+    ];
+    const OUTPUTS: &[&str] = &[
+        "short",
+        "short-iso",
+        "short-iso-precise",
+        "short-precise",
+        "short-monotonic",
+        "short-unix",
+        "short-full",
+        "cat",
+        "with-unit",
+    ];
+    let num = |v: &str| !v.is_empty() && v.len() <= 9 && v.bytes().all(|c| c.is_ascii_digit());
+    let priority = |v: &str| {
+        let names = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"];
+        v.split("..").all(|p| names.contains(&p) || (p.len() == 1 && p.as_bytes()[0].is_ascii_digit()))
+    };
+    let time = |v: &str| {
+        !v.is_empty() && v.len() <= 64 && v.bytes().all(|c| c.is_ascii_alphanumeric() || b" :-+.".contains(&c))
+    };
+    // Options with a value, spelled `-x v`, `-xv` (short) or `--long v`, `--long=v`.
+    let valued: &[Valued] = &[
+        ("-u", "--unit", &narrow_unit),
+        ("-n", "--lines", &num),
+        ("-p", "--priority", &priority),
+        ("-S", "--since", &time),
+        ("-U", "--until", &time),
+        ("-o", "--output", &|v: &str| OUTPUTS.contains(&v)),
+    ];
+    let (mut units, mut no_entries) = (0, false);
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        let next = args.get(i + 1).map(String::as_str);
+        let mut step = None;
+        for (short, long, ok) in valued {
+            if a == *short || a == *long {
+                step = Some(if next.is_some_and(ok) { 2 } else { 0 });
+            } else if let Some(v) = a.strip_prefix(long).and_then(|r| r.strip_prefix('=')) {
+                step = Some(if ok(v) { 1 } else { 0 });
+            } else if let Some(v) = a.strip_prefix(short).filter(|v| !v.is_empty() && !a.starts_with("--")) {
+                step = Some(if ok(v) { 1 } else { 0 });
+            }
+            if step.is_some() {
+                if *short == "-u" && step != Some(0) {
+                    units += 1;
+                }
+                break;
+            }
+        }
+        match step {
+            Some(0) => return true,
+            Some(n) => i += n,
+            None if FLAGS.contains(&a) => i += 1,
+            None if a == "--disk-usage" || a == "--list-boots" => {
+                no_entries = true;
+                i += 1;
+            }
+            // A field match, `+`, another journal, an unknown or bundled option.
+            None => return true,
+        }
+    }
+    let follows = has_any(args, &["-f", "--follow"]);
+    !(units > 0 || (no_entries && !follows))
+}
+
+fn has_any(args: &[String], words: &[&str]) -> bool {
+    args.iter().any(|a| words.contains(&a.as_str()))
 }
 
 /// A rule id from the command: lowercase letters, digits and `-`, at most 64 bytes, not taken.

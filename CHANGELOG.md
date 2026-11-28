@@ -33,8 +33,10 @@ review.
 
 - No allow rule covers a command that reads out what other services keep secret (review M2): `systemctl cat` and
   `show`, `docker inspect` and `logs`, `docker ps --no-trunc`, `nginx -T`, the journal beyond one unit or with every
-  field, and `systemctl status` or `journalctl -u` of a slice or user manager. Such a command gets a card (rule id
-  `discloses`) even where the policy allows it, and automatic approval never decides it. The shipped policy no longer
+  field, and `systemctl status` without a unit or of a slice, user manager, PID, glob or path. The journal check is an
+  allow list of narrow forms, so an unknown option asks; commands behind wrappers (`env`, `timeout`) and in shell
+  strings are found too. Such a command gets a card (rule id `discloses`) even where the policy allows it, and
+  automatic approval never decides it. The shipped policy no longer
   lists `systemctl cat`, `systemctl show`, `docker inspect` and `docker logs`. **Operators:** if your
   `/etc/rootnod/policy.toml` allows any of these, they now ask; nothing else changes.
 

@@ -122,11 +122,34 @@ fn basename(p: &[u8]) -> &[u8] {
 
 /// Whether a command (as sudo runs it, argv[0] by basename) reads out what other services keep secret
 /// ([`suggest::discloses`]). No allow rule covers such a command, and it never reaches the auto-approval judge.
+///
+/// Fail closed: the command is checked at every word that names one of the tools, so wrappers (`env`, `timeout`,
+/// `nice`) do not hide it, and an argument that looks like a script (`sh -c "docker inspect x | head"`) is split into
+/// words and checked the same way. A false hit only costs a card.
 pub fn discloses_command(cmd: &[Vec<u8>]) -> bool {
-    let Some((first, rest)) = cmd.split_first() else { return false };
-    let mut words = vec![String::from_utf8_lossy(basename(first)).into_owned()];
-    words.extend(rest.iter().map(|a| String::from_utf8_lossy(a).into_owned()));
-    suggest::discloses(&words)
+    const TOOLS: &[&[u8]] = &[b"systemctl", b"docker", b"journalctl", b"nginx", b"angie"];
+    let check = |words: &[Vec<u8>]| -> bool {
+        (0..words.len()).any(|i| {
+            TOOLS.contains(&basename(&words[i])) && {
+                let mut w = vec![String::from_utf8_lossy(basename(&words[i])).into_owned()];
+                w.extend(words[i + 1..].iter().map(|a| String::from_utf8_lossy(a).into_owned()));
+                suggest::discloses(&w)
+            }
+        })
+    };
+    if check(cmd) {
+        return true;
+    }
+    // Arguments that hold a script: split on blanks and shell punctuation. A value like `--since "3 min ago"` holds
+    // no tool name and so never matches.
+    cmd.iter().skip(1).filter(|a| a.iter().any(|c| c.is_ascii_whitespace() || b";|&()`$<>'\"".contains(c))).any(|a| {
+        let words: Vec<Vec<u8>> = a
+            .split(|c| c.is_ascii_whitespace() || b";|&()`$<>'\"".contains(c))
+            .filter(|w| !w.is_empty())
+            .map(<[u8]>::to_vec)
+            .collect();
+        check(&words)
+    })
 }
 
 /// The command with argv[0] reduced to its basename, for ask/deny matching.
