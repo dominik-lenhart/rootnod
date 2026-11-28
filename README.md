@@ -9,7 +9,9 @@ v1 is **consent mode** (ADR-0011). It plugs into sudo through PAM (works with Ub
 ## Install
 
 rootnod needs Linux with systemd, sudo-rs (tested on Ubuntu 26.04), Tailscale for the phone, and a device with
-passkeys and Web Push (tested: iPhone as a Home Screen app, Mac Safari). Each [release](https://github.com/dominik-lenhart/rootnod/releases) has a `.deb` for amd64 and arm64,
+passkeys and Web Push (tested: iPhone as a Home Screen app, Mac Safari). Two optional features, request explanations
+(ADR-0013) and auto-approval (ADR-0016), run the [Claude Code](https://claude.com/claude-code) CLI in a sandbox and need
+a Claude subscription; INSTALL.md steps 9 and 11 set them up, and without them rootnod works the same. Each [release](https://github.com/dominik-lenhart/rootnod/releases) has a `.deb` for amd64 and arm64,
 a minisign-signed checksum list, an SBOM and build provenance.
 
 ```sh
