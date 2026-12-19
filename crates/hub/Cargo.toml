@@ -37,7 +37,7 @@ subtle = "2.6"
 # Web Push (P2-06): all crypto (VAPID, RFC 8291) is aws-lc-rs; rustls, no OpenSSL.
 aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2"] }
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 
 [dev-dependencies]
 rootnod-approver = { path = "../approver" }
