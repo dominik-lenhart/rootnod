@@ -471,6 +471,7 @@ check "a wrong group is named by its position, without the value" 'grep -q "Grou
 rootnod admin vault recovery verify </dev/null >/tmp/out 2>&1; rc=$?
 check "verify never reads a copy from a file or a pipe" '[ $rc != 0 ] && grep -q "never read from a file or a pipe" /tmp/out'
 { sleep 1; tr -d '\r' < /tmp/paper | sed -n '/^2$/,+2p'; printf '\n'; } | script -qec "rootnod admin vault recovery verify" /dev/null >/tmp/out 2>&1
+check "paste reports progress and explains how to finish" 'grep -q "4/8 groups read" /tmp/out && grep -q "Version 2. 8/8 groups read" /tmp/out && grep -q "Press Enter to verify" /tmp/out && ! grep -qFf /tmp/groups /tmp/out'
 check "verify: the typed copy matches the loaded key, journaled" 'grep -q "Key version 2: the copy matches" /tmp/out && grep -q "Every loaded key version has a verified copy" /tmp/out && [ "$(journal_has "recovery verified 2:")" = 1 ] && nokey /tmp/out'
 rootnod admin vault status >/tmp/out 2>&1
 run rootnod doctor
