@@ -30,13 +30,33 @@ const MAX_TRIES: usize = 5;
 /// One line of input after showing `prompt`; `None` at the end of input.
 pub type Input<'a> = dyn FnMut(&str) -> Result<Option<Zeroizing<String>>, String> + 'a;
 
-/// Reads a typed copy: a key version, then its groups (several per line are fine), until an empty version line.
-/// Returns the key file text (`<version> <hex>` lines). Messages go to `out` and never contain typed text.
+#[derive(Clone, Copy)]
+enum Action {
+    Verify,
+    Restore,
+}
+
+impl Action {
+    fn finish_prompt(self) -> &'static str {
+        match self {
+            Self::Verify => "Press Enter to verify, or enter another key version: ",
+            Self::Restore => "Press Enter to check the vault and restore, or enter another key version: ",
+        }
+    }
+}
+
+/// Read a recovery copy using the verification prompts.
 pub fn read_copy(input: &mut Input<'_>, out: &mut dyn Write) -> Result<Zeroizing<String>, String> {
+    read_copy_for(Action::Verify, input, out)
+}
+
+/// Read one or more versions. Only the version and progress may appear in prompts.
+fn read_copy_for(action: Action, input: &mut Input<'_>, out: &mut dyn Write) -> Result<Zeroizing<String>, String> {
     let mut text = Zeroizing::new(String::with_capacity(512));
     let mut versions: Vec<u32> = Vec::new();
     loop {
-        let prompt = if versions.is_empty() { "Key version: " } else { "Next key version (empty line when done): " };
+        let prompt =
+            if versions.is_empty() { "Paste the full block or type the key version: " } else { action.finish_prompt() };
         let Some(line) = input(prompt)? else {
             if versions.is_empty() {
                 return Err("no key was typed".into());
@@ -62,7 +82,12 @@ pub fn read_copy(input: &mut Input<'_>, out: &mut dyn Write) -> Result<Zeroizing
         let mut pos = 1;
         let mut tries = 0;
         while pos <= GROUPS {
-            let Some(line) = input(&format!("  group {pos} of {GROUPS}: "))? else {
+            let prompt = if pos == 1 {
+                format!("Version {v}. Enter the {GROUPS} groups, one or more per line: ")
+            } else {
+                format!("Version {v}. {}/{GROUPS} groups read. Enter the remaining groups: ", pos - 1)
+            };
+            let Some(line) = input(&prompt)? else {
                 return Err(format!("the input ended at group {pos} of key version {v}"));
             };
             for word in line.split_whitespace() {
@@ -91,6 +116,7 @@ pub fn read_copy(input: &mut Input<'_>, out: &mut dyn Write) -> Result<Zeroizing
         text.push_str(&rootnod_vault::hex::encode(&key[..]));
         text.push('\n');
         versions.push(v);
+        let _ = writeln!(out, "Version {v}. {GROUPS}/{GROUPS} groups read.");
     }
     Ok(text)
 }
@@ -130,13 +156,13 @@ fn hidden_line(prompt: &str) -> Result<Option<Zeroizing<String>>, String> {
 }
 
 /// A typed copy from the terminal, not echoed; refused from anything else.
-fn typed_copy() -> Result<Zeroizing<String>, String> {
+fn typed_copy(action: Action) -> Result<Zeroizing<String>, String> {
     if !std::io::stdin().is_terminal() {
         return Err("type the copy at the terminal; it is never read from a file or a pipe".into());
     }
     let _quiet = EchoOff::new()?;
-    eprintln!("Type the copy as written down: the key version, then its {GROUPS} groups (not shown as you type).");
-    read_copy(&mut |p| hidden_line(p), &mut std::io::stderr())
+    eprintln!("Input is hidden. Include the version number above each set of {GROUPS} groups.");
+    read_copy_for(action, &mut |p| hidden_line(p), &mut std::io::stderr())
 }
 
 /// A blank line ends read_copy, so keep all versions in one uninterrupted block.
@@ -180,8 +206,8 @@ pub fn export(socket: &Path) -> Result<(), String> {
     }
     let mut out = std::io::stdout().lock();
     eprintln!("The rootnod vault key. Whoever has it and a copy of /var/lib/rootnod/vault has every secret.");
-    eprintln!("Keep it offline. Enter the entire block at the Key version prompt in verify or restore.");
-    eprintln!("Finish with an empty line.\n");
+    eprintln!("Keep it offline. Paste the entire block into verify or restore, including the version numbers.");
+    eprintln!("After the last {GROUPS}/{GROUPS} message, press Enter.\n");
     let block = paper(&keys);
     out.write_all(block.as_bytes()).and_then(|()| out.flush()).map_err(|e| e.to_string())?;
     drop(out);
@@ -198,7 +224,7 @@ pub fn export(socket: &Path) -> Result<(), String> {
 }
 
 pub fn verify(socket: &Path) -> Result<(), String> {
-    let text = typed_copy()?;
+    let text = typed_copy(Action::Verify)?;
     let mut wrong = 0;
     for line in text.lines() {
         let Some((v, _)) = line.split_once(' ') else { continue };
@@ -275,7 +301,7 @@ pub fn restore(opts: &RestoreOpts) -> Result<(), String> {
     if std::fs::symlink_metadata(&opts.to).is_ok() {
         return Err(format!("{} exists; move it away first (restore never replaces a key)", opts.to.display()));
     }
-    let text = typed_copy()?;
+    let text = typed_copy(Action::Restore)?;
     let n = check_against(&text, &opts.vault)?;
     if let Some(dir) = opts.to.parent() {
         use std::os::unix::fs::DirBuilderExt;
@@ -328,7 +354,7 @@ mod tests {
         let (r, out) = feed(&["", "1", &g[0], &line_a, &upper, "3", &g2.join(" "), ""]);
         let text = r.unwrap();
         assert_eq!(text.as_str(), format!("1 {}\n3 {}\n", "a7".repeat(32), "11".repeat(32)));
-        assert!(out.is_empty(), "{out}");
+        assert_eq!(out, "Version 1. 8/8 groups read.\nVersion 3. 8/8 groups read.\n");
     }
 
     #[test]
@@ -384,6 +410,31 @@ mod tests {
     }
 
     #[test]
+    fn paste_shows_progress_then_the_actual_next_action() {
+        let block = paper(&[(1, Zeroizing::new(KEY))]);
+        for (action, finish) in [(Action::Verify, "verify"), (Action::Restore, "check the vault and restore")] {
+            let mut input = block.lines().chain([""]);
+            let mut prompts = Vec::new();
+            let mut out = Vec::new();
+            let result = read_copy_for(
+                action,
+                &mut |prompt| {
+                    prompts.push(prompt.to_owned());
+                    Ok(input.next().map(|line| Zeroizing::new(line.to_owned())))
+                },
+                &mut out,
+            );
+            assert!(result.is_ok());
+            assert_eq!(prompts.len(), 4);
+            assert!(prompts[0].starts_with("Paste the full block"));
+            assert!(prompts[2].contains("4/8 groups read"));
+            assert_eq!(out, b"Version 1. 8/8 groups read.\n");
+            assert!(prompts[3].starts_with(&format!("Press Enter to {finish},")));
+            assert!(!prompts.join("").contains("a7a7"));
+        }
+    }
+
+    #[test]
     fn exported_block_round_trips_without_editing() {
         let keys = [(1, Zeroizing::new(KEY)), (23, Zeroizing::new([0x11; 32]))];
         for count in 1..=keys.len() {
@@ -392,7 +443,7 @@ mod tests {
             assert_eq!(lines.len(), count * 3);
             lines.push("");
             let (result, diagnostics) = feed(&lines);
-            assert!(diagnostics.is_empty());
+            assert_eq!(diagnostics.lines().count(), count);
             let expected = ["1 ".to_owned() + &"a7".repeat(32), "23 ".to_owned() + &"11".repeat(32)];
             assert_eq!(result.unwrap().as_str(), expected[..count].join("\n") + "\n");
         }

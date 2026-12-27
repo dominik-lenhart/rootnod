@@ -16,9 +16,10 @@ accident. That also means that without a second way in you can lock yourself out
 2. **Two passkeys.** `rootnod admin enroll` twice, on two devices (a phone and a Mac, or a phone and a security key).
    `rootnod admin credentials` lists them.
 3. **A paper copy of the vault key.** From a root login: `rootnod admin vault recovery export`, write it down, then
-   `rootnod admin vault recovery verify` to check what you wrote. Keep it offline. At the `Key version` prompt in
-   `verify` or `restore`, enter the entire block unchanged, including each version on its own line. Finish with
-   an empty line. If you paste, use a trusted terminal and avoid shared clipboard history. The key in
+   `rootnod admin vault recovery verify` to check what you wrote. Keep it offline. At the first prompt in
+   `verify` or `restore`, enter the entire block unchanged, including each version on its own line. When the last
+   version shows `8/8 groups read`, press Enter and wait for the result of the check. If you paste, use a
+   trusted terminal and avoid shared clipboard history. The key in
    `/etc/credstore.encrypted/vault-kek` is sealed to this host (TPM or `/var/lib/systemd/credential.secret`), so a
    backup of the credstore alone does not open the vault on another machine.
 4. **Backups** of `/var/lib/rootnod` (the journal with your pinned passkeys and secret policies, and the sealed vault)
