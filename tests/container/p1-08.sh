@@ -459,7 +459,7 @@ rootnod admin vault recovery export 2>&1 </dev/null | cat >/tmp/out
 check "... or a pipe" 'grep -q "only to root.s terminal" /tmp/out && nokey /tmp/out && [ "$(journal_has "recovery exported")" = 0 ]'
 { sleep 1; printf '\n'; } | script -qec "rootnod admin vault recovery export" /dev/null >/tmp/paper 2>&1
 grep -o '[0-9a-f]\{8\}-[0-9a-f]\{2\}' /tmp/paper > /tmp/groups
-check "at root's terminal export shows the key as 8 checksummed groups" 'grep -q "Key version 2" /tmp/paper && [ "$(wc -l < /tmp/groups)" = 8 ] && [ "$(cut -c1-8 /tmp/groups | tr -d "\n")" = "$KEYHEX" ]'
+check "at root's terminal export shows the key as 8 checksummed groups" 'grep -q "^2[[:space:]]*$" /tmp/paper && [ "$(wc -l < /tmp/groups)" = 8 ] && [ "$(cut -c1-8 /tmp/groups | tr -d "\n")" = "$KEYHEX" ]'
 check "the journal records the export by fingerprint, without a key byte" '[ "$(journal_has "recovery exported 2:")" = 1 ] && nokey /var/lib/rootnod/journal /tmp/approver.log'
 run rootnod doctor
 check "doctor still warns: exported, never checked" 'grep -q "warn  vault recovery: the key was exported but the copy never checked" /tmp/out'
@@ -470,7 +470,7 @@ bad3=$(sed -n 4p /tmp/groups)
 check "a wrong group is named by its position, without the value" 'grep -q "Group 3 of key version 2 does not match its check digits" /tmp/out && nokey /tmp/out && ! grep -qF "$bad3" /tmp/out && [ "$(journal_has "recovery verified")" = 0 ]'
 rootnod admin vault recovery verify </dev/null >/tmp/out 2>&1; rc=$?
 check "verify never reads a copy from a file or a pipe" '[ $rc != 0 ] && grep -q "never read from a file or a pipe" /tmp/out'
-{ sleep 1; printf '2\n'; tr '\n' ' ' < /tmp/groups; printf '\n\n'; } | script -qec "rootnod admin vault recovery verify" /dev/null >/tmp/out 2>&1
+{ sleep 1; tr -d '\r' < /tmp/paper | sed -n '/^2$/,+2p'; printf '\n'; } | script -qec "rootnod admin vault recovery verify" /dev/null >/tmp/out 2>&1
 check "verify: the typed copy matches the loaded key, journaled" 'grep -q "Key version 2: the copy matches" /tmp/out && grep -q "Every loaded key version has a verified copy" /tmp/out && [ "$(journal_has "recovery verified 2:")" = 1 ] && nokey /tmp/out'
 rootnod admin vault status >/tmp/out 2>&1
 run rootnod doctor

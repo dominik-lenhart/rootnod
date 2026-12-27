@@ -139,20 +139,24 @@ fn typed_copy() -> Result<Zeroizing<String>, String> {
     read_copy(&mut |p| hidden_line(p), &mut std::io::stderr())
 }
 
-/// The paper form of one key, as printed by `export`.
-pub fn paper(version: u32, key: &[u8; 32]) -> Zeroizing<String> {
-    let groups = encode(version, key);
-    let mut s = Zeroizing::new(String::with_capacity(160));
-    s.push_str(&format!("  Key version {version}\n"));
-    for (row, chunk) in groups.chunks(4).enumerate() {
-        s.push_str("   ");
-        for (i, g) in chunk.iter().enumerate() {
-            s.push_str(&format!("  {}. ", row * 4 + i + 1));
-            s.push_str(g);
+/// A blank line ends read_copy, so keep all versions in one uninterrupted block.
+fn paper(keys: &[(u32, Zeroizing<[u8; 32]>)]) -> Zeroizing<String> {
+    let mut block = Zeroizing::new(String::with_capacity(keys.len() * 112));
+    for (version, key) in keys {
+        block.push_str(&version.to_string());
+        block.push('\n');
+        let groups = encode(*version, key);
+        for row in groups.chunks(4) {
+            for (i, group) in row.iter().enumerate() {
+                if i != 0 {
+                    block.push(' ');
+                }
+                block.push_str(group);
+            }
+            block.push('\n');
         }
-        s.push('\n');
     }
-    s
+    block
 }
 
 pub fn export(socket: &Path) -> Result<(), String> {
@@ -175,17 +179,14 @@ pub fn export(socket: &Path) -> Result<(), String> {
         return Err("bad reply from the approver".into());
     }
     let mut out = std::io::stdout().lock();
-    let mut page = Zeroizing::new(String::with_capacity(1024));
-    page.push_str("The rootnod vault key. Whoever has it and a copy of /var/lib/rootnod/vault has every secret.\n");
-    page.push_str("Write it on paper (or into the owner's password manager by hand) and keep it offline.\n\n");
-    for (v, k) in &keys {
-        page.push_str(&paper(*v, k));
-        page.push('\n');
-    }
-    out.write_all(page.as_bytes()).and_then(|()| out.flush()).map_err(|e| e.to_string())?;
+    eprintln!("The rootnod vault key. Whoever has it and a copy of /var/lib/rootnod/vault has every secret.");
+    eprintln!("Keep it offline. Enter the entire block at the Key version prompt in verify or restore.");
+    eprintln!("Finish with an empty line.\n");
+    let block = paper(&keys);
+    out.write_all(block.as_bytes()).and_then(|()| out.flush()).map_err(|e| e.to_string())?;
     drop(out);
     if std::io::stdin().is_terminal() {
-        eprint!("Press Enter once it is written down; the screen is then cleared. ");
+        eprint!("\nPress Enter once it is written down; the screen is then cleared. ");
         let mut l = String::new();
         let _ = std::io::stdin().read_line(&mut l);
         // Clear the screen and, where the terminal supports it, its scrollback.
@@ -383,11 +384,17 @@ mod tests {
     }
 
     #[test]
-    fn paper_shows_numbered_groups() {
-        let p = paper(1, &KEY);
-        let g = encode(1, &KEY);
-        assert!(p.starts_with("  Key version 1\n"));
-        assert!(p.contains(&format!("1. {}", g[0])) && p.contains(&format!("8. {}", g[7])));
-        assert_eq!(p.lines().count(), 3);
+    fn exported_block_round_trips_without_editing() {
+        let keys = [(1, Zeroizing::new(KEY)), (23, Zeroizing::new([0x11; 32]))];
+        for count in 1..=keys.len() {
+            let block = paper(&keys[..count]);
+            let mut lines: Vec<_> = block.lines().collect();
+            assert_eq!(lines.len(), count * 3);
+            lines.push("");
+            let (result, diagnostics) = feed(&lines);
+            assert!(diagnostics.is_empty());
+            let expected = ["1 ".to_owned() + &"a7".repeat(32), "23 ".to_owned() + &"11".repeat(32)];
+            assert_eq!(result.unwrap().as_str(), expected[..count].join("\n") + "\n");
+        }
     }
 }
